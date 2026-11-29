@@ -1,0 +1,34 @@
+{
+  "CharacterName": "Giant Scorpion",
+  "Level": 3,
+  "Race": "Beast",
+  "Class": "Giant Arachnid",
+  "Alignment": "Unaligned",
+  "HP": "52",
+  "AC": 15,
+  "Speed": "40 ft.",
+  "AbilityScores": {
+    "Strength": { "Score": 15, "Modifier": "+2" },
+    "Dexterity": { "Score": 13, "Modifier": "+1" },
+    "Constitution": { "Score": 15, "Modifier": "+2" },
+    "Intelligence": { "Score": 1, "Modifier": "-5" },
+    "Wisdom": { "Score": 9, "Modifier": "-1" },
+    "Charisma": { "Score": 3, "Modifier": "-4" }
+  },
+  "SavingThrows": {},
+  "Skills": {},
+  "Senses": "Blindsight 60 ft., Passive Perception 9",
+  "Languages": "—",
+  "SpecialTraits": {},
+  "Actions": {
+    "Multiattack": "The scorpion makes three attacks: two with its claws and one with its sting.",
+    "Claw": "Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 6 (1d8 + 2) bludgeoning damage, and the target is grappled (escape DC 12). The scorpion has two claws, each of which can grapple only one target.",
+    "Sting": "Melee Weapon Attack: +4 to hit, reach 5 ft., one creature. Hit: 7 (1d10 + 2) piercing damage, and the target must make a DC 12 Constitution saving throw, taking 22 (4d10) poison damage on a failed save, or half as much damage on a successful one."
+  },
+  "Equipment": {
+    "Armor": "Natural Armor",
+    "Weapons": "",
+    "Other": ""
+  },
+  "Notes": "HP 52 (7d10 + 14). Large beast. Source: 2014 Basic Rules (SRD 5.1)."
+}

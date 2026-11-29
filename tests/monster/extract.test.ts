@@ -58,6 +58,15 @@ describe("2014 wording", () => {
     expect(d.intScore).toBe(3);
   });
 
+  it("GiantScorpion: Multiattack's plural \"claws\" and lowercase \"sting\" resolve to Claw ×2 + Sting", () => {
+    const d = draft("GiantScorpion");
+    expect(byName(d, "Multiattack").multiattack).toEqual([
+      { abilityId: byName(d, "Claw").id, count: 2 },
+      { abilityId: byName(d, "Sting").id, count: 1 },
+    ]);
+    expect(byName(d, "Sting").save).toEqual({ ability: "Constitution", dc: 12 });
+  });
+
   it("TieflingEnforcer: recharge ability and a two-attack Multiattack", () => {
     const d = draft("TieflingEnforcer");
     expect(byName(d, "Infernal Rebuke").uses).toEqual({ kind: "recharge", min: 5 });
@@ -297,6 +306,52 @@ describe("SpellEntrySchema", () => {
       },
     };
     expect(ReviewedMonsterSchema.safeParse(JSON.parse(JSON.stringify(saved))).success).toBe(true);
+  });
+});
+
+describe("Multiattack names written differently in its text", () => {
+  /** TunnelWasp with its Actions replaced, so only the Multiattack wording changes. */
+  function withActions(actions: Record<string, string>): ReviewDraft {
+    const raw = loadMonsterFixture("TunnelWasp").raw;
+    if (typeof raw !== "object" || raw === null) throw new Error("TunnelWasp fixture is not an object");
+    const parsed = parseMonster({ ...raw, Actions: actions });
+    if (!parsed.success) throw new Error("TunnelWasp with replaced Actions does not parse");
+    return extractAbilities(parsed.data);
+  }
+  const CLAW = "Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 6 (1d8 + 2) bludgeoning damage.";
+  const STING = "Melee Weapon Attack: +4 to hit, reach 5 ft., one creature. Hit: 7 (1d10 + 2) piercing damage.";
+
+  it("matches a plural in the text to a singular action (Giant Scorpion: claws → Claw)", () => {
+    const d = withActions({
+      Multiattack: "The scorpion makes three attacks: two with its claws and one with its sting.",
+      Claw: CLAW,
+      Sting: STING,
+    });
+    expect(byName(d, "Multiattack").multiattack).toEqual([
+      { abilityId: byName(d, "Claw").id, count: 2 },
+      { abilityId: byName(d, "Sting").id, count: 1 },
+    ]);
+  });
+
+  it("matches an -es plural (lashes → Lash)", () => {
+    const d = withActions({ Multiattack: "The vine makes two lashes.", Lash: CLAW });
+    expect(byName(d, "Multiattack").multiattack).toEqual([{ abilityId: byName(d, "Lash").id, count: 2 }]);
+  });
+
+  it("matches a singular in the text to a plural action (claw → Claws)", () => {
+    const d = withActions({ Multiattack: "It makes two attacks: one with its claw and one with its sting.", Claws: CLAW, Sting: STING });
+    expect(byName(d, "Multiattack").multiattack).toEqual([
+      { abilityId: byName(d, "Claws").id, count: 1 },
+      { abilityId: byName(d, "Sting").id, count: 1 },
+    ]);
+  });
+
+  it("ignores a parenthetical in the action name (Bite (Bear Form Only) → bite)", () => {
+    const d = withActions({ Multiattack: "It makes two attacks: one with its bite and one with its slam.", "Bite (Bear Form Only)": CLAW, "Slam (Bear Form Only)": STING });
+    expect(byName(d, "Multiattack").multiattack).toEqual([
+      { abilityId: byName(d, "Bite (Bear Form Only)").id, count: 1 },
+      { abilityId: byName(d, "Slam (Bear Form Only)").id, count: 1 },
+    ]);
   });
 });
 

@@ -228,6 +228,18 @@ function parseEntry(source: AbilitySource, rawName: string, raw: string, ids: Id
 }
 
 /**
+ * How an action's name may appear in other text: a parenthetical dropped ("Slam (Bear Form Only)"
+ * → "slam"), and singular or plural either way ("Claw" ↔ "claws", "Lash" → "lashes"). A trailing
+ * "ss" is part of the word ("Caress"), not a plural.
+ */
+function namePattern(name: string): RegExp | null {
+  const base = clean(name).replace(/\s*\([^)]*\)\s*$/, "").trim();
+  if (base === "") return null;
+  const stem = /[^s]s$/i.test(base) ? base.slice(0, -1) : base;
+  return new RegExp(`\\b${escapeRe(stem)}(?:e?s)?\\b`, "i");
+}
+
+/**
  * Multiattack composition, and the attacks named by "make one Mace attack" bonus actions:
  * each named action with the count word just before it ("two Mace attacks", "one with its Sting").
  */
@@ -235,7 +247,7 @@ function namedAttacks(text: string, candidates: Ability[]): { abilityId: string;
   const t = clean(text);
   const parts: { abilityId: string; count: number; at: number }[] = [];
   for (const a of candidates) {
-    const m = new RegExp(`\\b${escapeRe(clean(a.name))}\\b`, "i").exec(t);
+    const m = namePattern(a.name)?.exec(t);
     if (!m) continue;
     const before = t.slice(Math.max(0, m.index - 40), m.index);
     const c = /\b(one|two|three|four|five|six|\d+)\s+(?:(?:attacks?|times)\s+)?(?:with\s+(?:its|his|her|their|the)\s+)?$/i.exec(before);
