@@ -324,6 +324,7 @@ export function apply(tracker: Tracker, choice: ApplyChoice): Tracker {
     moveAfter: choice.moveAfter,
     recommended: choice.recommended,
   };
+  if (action?.attackTargets !== undefined) entry.attackTargets = action.attackTargets;
   if (action?.clusterId !== undefined) entry.clusterId = action.clusterId;
   if (action?.slotLevel !== undefined) entry.slotLevel = action.slotLevel;
   if (bonusAction?.slotLevel !== undefined) entry.bonusSlotLevel = bonusAction.slotLevel;

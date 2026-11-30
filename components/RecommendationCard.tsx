@@ -4,7 +4,10 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { buildClusters, type Cluster } from "@/lib/decide/clusters";
 import {
   PART_LABEL,
+  attackCounts,
+  attackRows,
   buildChoice,
+  chipTargets,
   initialDraft,
   rankKeys,
   recommendationProblem,
@@ -27,6 +30,7 @@ import { errorText, log } from "@/lib/log";
 import { buildLegalOptions, type Option } from "@/lib/monster/options";
 import type { Ability } from "@/lib/monster/types";
 import { ActionPicker } from "./ActionPicker";
+import { AttackTargetsSheet } from "./AttackTargetsSheet";
 import { Badge, Button, Panel, ToggleChip } from "./ui";
 
 const CONFIDENCE: Record<Confidence, { label: string; tone: "green" | "amber" | "red" }> = {
@@ -173,7 +177,7 @@ function TargetChips({
   value,
   recommended,
   chances,
-  onChange,
+  onToggle,
 }: {
   label: string;
   players: readonly PlayerChoice[];
@@ -182,7 +186,7 @@ function TargetChips({
   recommended: readonly string[] | null;
   /** Jev's probability for each player as this option's target, when its target question was answered. */
   chances: Dist | undefined;
-  onChange: (ids: string[]) => void;
+  onToggle: (playerId: string, on: boolean) => void;
 }) {
   const captionId = useId();
   return (
@@ -195,11 +199,7 @@ function TargetChips({
           {players.map((p) => {
             const chance = chances?.[p.id];
             return (
-              <ToggleChip
-                key={p.id}
-                pressed={value.includes(p.id)}
-                onToggle={(on) => onChange(players.filter((o) => (o.id === p.id ? on : value.includes(o.id))).map((o) => o.id))}
-              >
+              <ToggleChip key={p.id} pressed={value.includes(p.id)} onToggle={(on) => onToggle(p.id, on)}>
                 {p.name}
                 {chance !== undefined && <span className="ml-1 font-normal tabular-nums">{pct(chance)}</span>}
               </ToggleChip>
@@ -207,6 +207,76 @@ function TargetChips({
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * A Multiattack aimed attack by attack (PLAN.md "Multiattack targets"): one pill per player it hits,
+ * with how many attacks they take, and Assign, which opens the per-attack sheet.
+ */
+function AttackTargets({
+  option,
+  pick,
+  players,
+  situation,
+  recommended,
+  chances,
+  onChange,
+}: {
+  option: Option;
+  pick: PickDraft;
+  players: readonly PlayerChoice[];
+  situation: Situation;
+  /** The recommendation's per-attack targets for this option; null by hand, or for another option than its pick. */
+  recommended: readonly (string | null)[] | null;
+  chances: Dist | undefined;
+  onChange: (pick: PickDraft) => void;
+}) {
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const captionId = useId();
+  const rows = attackRows(option);
+  const counts = attackCounts(pick.attackTargets, situation);
+  const unaimed = pick.attackTargets.filter((id) => id === null).length;
+  const changed = recommended !== null && !sameIds(recommended, pick.attackTargets);
+  const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? id;
+  const pill = "inline-flex min-h-11 items-center gap-1.5 rounded-md px-3 text-sm font-semibold";
+
+  return (
+    <div className="space-y-1.5 border-l-2 border-indigo-200 pl-3">
+      <Caption id={captionId} label={`${option.name} targets`} changed={changed} />
+      <div role="group" aria-labelledby={captionId} className="flex flex-wrap items-center gap-1.5">
+        {counts.map(({ playerId, count }) => {
+          const chance = chances?.[playerId];
+          return (
+            <span key={playerId} className={`${pill} bg-(--accent) text-white`}>
+              {nameOf(playerId)}
+              <span className="rounded-full bg-white px-1.5 text-xs text-(--accent-strong) tabular-nums">×{count}</span>
+              {chance !== undefined && <span className="text-xs font-normal tabular-nums">{pct(chance)}</span>}
+            </span>
+          );
+        })}
+        {unaimed > 0 && (
+          <span className={`${pill} border border-dashed border-stone-500 text-stone-700`}>
+            No target
+            <span className="rounded-full bg-stone-200 px-1.5 text-xs tabular-nums">×{unaimed}</span>
+          </span>
+        )}
+        <Button aria-label={`Assign ${option.name}'s attacks to players`} className="border-dashed" onClick={() => setSheetOpen(true)}>
+          Assign
+        </Button>
+      </div>
+      <AttackTargetsSheet
+        open={sheetOpen}
+        optionName={option.name}
+        rows={rows}
+        players={players}
+        pick={pick}
+        recommendedTarget={recommended?.[0] ?? null}
+        chances={chances}
+        onChange={onChange}
+        onClose={() => setSheetOpen(false)}
+      />
     </div>
   );
 }
@@ -247,6 +317,7 @@ function PickStep({
   targetP,
   clusters,
   players,
+  situation,
   note,
   onKeep,
   abilities,
@@ -263,6 +334,8 @@ function PickStep({
   targetP: Readonly<Record<string, Dist>> | undefined;
   clusters: readonly Cluster[];
   players: readonly PlayerChoice[];
+  /** The situation the turn was decided on: target order. */
+  situation: Situation;
   /** The concentration warning for this part's current pick, if any. */
   note: ConcentrationNote | undefined;
   onKeep: (key: string) => void;
@@ -315,14 +388,25 @@ function PickStep({
           onChange={(clusterId) => onChange({ ...pick, clusterId })}
         />
       )}
+      {option && mode === "attacks" && (
+        <AttackTargets
+          option={option}
+          pick={pick}
+          players={players}
+          situation={situation}
+          recommended={sub ? sub.attackTargets : null}
+          chances={targetP?.[option.key]}
+          onChange={onChange}
+        />
+      )}
       {option && mode === "players" && (
         <TargetChips
           label={`${option.name} targets`}
           players={players}
           value={pick.targetIds}
           recommended={sub ? sub.targetIds : null}
-          chances={pick.key === null ? undefined : targetP?.[pick.key]}
-          onChange={(targetIds) => onChange({ ...pick, targetIds })}
+          chances={targetP?.[option.key]}
+          onToggle={(playerId, on) => onChange({ ...pick, targetIds: chipTargets(option, pick.targetIds, playerId, on, situation) })}
         />
       )}
       {option?.leveledSpell && (
@@ -544,6 +628,7 @@ export function RecommendationCard({
                   targetP={full?.targetP.actions}
                   clusters={clusters}
                   players={players}
+                  situation={situation}
                   note={notes.find((n) => n.part === "action")}
                   onKeep={(key) => keepConcentration("action", key)}
                   abilities={reviewed.abilities}
@@ -560,6 +645,7 @@ export function RecommendationCard({
                   targetP={full?.targetP.bonusActions}
                   clusters={clusters}
                   players={players}
+                  situation={situation}
                   note={notes.find((n) => n.part === "bonus")}
                   onKeep={(key) => keepConcentration("bonus", key)}
                   abilities={reviewed.abilities}

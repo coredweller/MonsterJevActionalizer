@@ -13,6 +13,7 @@ const reviewed = handReviewed(
   "AshenWarpriest",
   [
     ability({ id: "act_mace", name: "Mace" }),
+    ability({ id: "act_multiattack", name: "Multiattack", multiattack: [{ abilityId: "act_mace", count: 3 }] }),
     ability({ id: "act_ash_burst", name: "Ash Burst", uses: { kind: "recharge", min: 5 }, singleTarget: false }),
     ability({ id: "act_cinder_ward", name: "Cinder Ward", uses: { kind: "per-day", max: 2 } }),
     ability({ id: "trt_ash_step", name: "Ash Step", source: "SpecialTraits", category: "bonus", singleTarget: false }),
@@ -183,6 +184,22 @@ describe("apply: turn log and situation", () => {
       recommended: true,
     });
     expect(t.state.round).toBe(3);
+  });
+
+  it("logs a split Multiattack's target per attack, in attack order (null = left without a target)", () => {
+    const attackTargets = [
+      { abilityId: "act_mace", name: "Mace", targetId: "p1" },
+      { abilityId: "act_mace", name: "Mace", targetId: "p2" },
+      { abilityId: "act_mace", name: "Mace", targetId: null },
+    ];
+    const t = apply(
+      fresh(),
+      choice({ action: { key: "act_multiattack", name: "Multiattack", abilityId: "act_multiattack", targetIds: ["p1", "p2"], attackTargets }, recommended: false }),
+    );
+    const entry = t.log[0];
+    expect(TurnLogEntrySchema.safeParse(entry).success).toBe(true);
+    expect(entry).toMatchObject({ actionId: "act_multiattack", targetIds: ["p1", "p2"], attackTargets });
+    expect(ApplyChoiceSchema.safeParse(choice({ action: { key: "act_multiattack", name: "Multiattack", abilityId: "act_multiattack", targetIds: ["p1"], attackTargets } })).success).toBe(true);
   });
 
   it("logs no action and no bonus action as null ids", () => {

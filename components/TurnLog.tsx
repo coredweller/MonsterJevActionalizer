@@ -2,19 +2,22 @@
 
 import { MOVEMENT_LABELS } from "@/lib/decide/explain";
 import { canUndo, recordResult, undoLastTurn } from "@/lib/encounter/state";
-import { TurnResultSchema, type Player, type TurnLogEntry, type TurnResult, type Tracker } from "@/lib/encounter/types";
+import { TurnResultSchema, type AttackTarget, type Player, type TurnLogEntry, type TurnResult, type Tracker } from "@/lib/encounter/types";
 import { Badge, Button, Panel, ToggleChip, inputClass, labelClass } from "./ui";
 
 const RESULT_LABEL: Record<TurnResult, string> = { hit: "Hit", miss: "Miss", downed: "Downed", effect: "Effect" };
 
-/** Target names; a player since removed from the roster stays in the log as "removed player". */
-function targetNames(ids: readonly string[], roster: readonly Player[]): string {
-  return ids
-    .map((id) => {
-      const player = roster.find((p) => p.id === id);
-      return player === undefined ? "removed player" : player.name || "Unnamed player";
-    })
-    .join(", ");
+/** A target's name; a player since removed from the roster stays in the log as "removed player". */
+function targetName(id: string, roster: readonly Player[]): string {
+  const player = roster.find((p) => p.id === id);
+  return player === undefined ? "removed player" : player.name || "Unnamed player";
+}
+
+const targetNames = (ids: readonly string[], roster: readonly Player[]) => ids.map((id) => targetName(id, roster)).join(", ");
+
+/** "Multiattack: Claw → Ann, Claw → Bo, Sting → no target" */
+function describeAttacks(name: string, attacks: readonly AttackTarget[], roster: readonly Player[]): string {
+  return `${name}: ${attacks.map((a) => `${a.name} → ${a.targetId === null ? "no target" : targetName(a.targetId, roster)}`).join(", ")}`;
 }
 
 /** "Fireball (level 3 slot) → group: Ann, Bo" */
@@ -69,7 +72,12 @@ function Entry({
   /** Present only on the newest entry while it can still be undone. */
   onUndo: (() => void) | undefined;
 }) {
-  const action = entry.actionId === null ? "No action" : describePart(entry.actionName, entry.targetIds, entry.slotLevel, entry.clusterId !== undefined, roster);
+  const action =
+    entry.actionId === null
+      ? "No action"
+      : entry.attackTargets
+        ? describeAttacks(entry.actionName, entry.attackTargets, roster)
+        : describePart(entry.actionName, entry.targetIds, entry.slotLevel, entry.clusterId !== undefined, roster);
 
   return (
     <article className="rounded-md border border-(--accent-line) p-3 text-sm">

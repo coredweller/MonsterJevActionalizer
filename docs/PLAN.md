@@ -183,7 +183,7 @@ A tracker belongs to one monster. It holds:
 
 **Reminders** (legendary actions and their options, reactions, lair actions) are the statblock's own sections, so they show from round 1 on, since the first round is played without pressing Start turn.
 
-**Turn log:** each turn records the action, target, move and slot actually used, plus a result the DM notes (hit / miss / downed / effect). The **last 3 turns** go into Jev's state.
+**Turn log:** each turn records the action, target, move and slot actually used, plus a result the DM notes (hit / miss / downed / effect). For a Multiattack it also records which player each attack targeted ("Claw → Ann, Claw → Bo, Sting → Ann"). The **last 3 turns** go into Jev's state.
 
 ## Situation form
 **Party roster** (saved per tracker, in the sidebar under the trackers): name, role (melee / ranged / caster / healer), class, and AC if known. Each player is a one-line summary; Edit opens their fields in place. Below `xl` the sidebar is a drawer, so on a tablet the party is one tap away.
@@ -273,7 +273,12 @@ Code reads the `probabilities` distributions, not just `choice`, because the pro
     - three tiles: the recommended pick first (so it is always one tap away, even when a rule replaced Jev's favourite), then the two likeliest others, each with its probability, a bar and a one-line kind ("Spell · 5th level · concentration"). By hand, the tiles come from code ranking, without probabilities.
     - a **Search all N actions** button that opens a search panel: a name box, kind chips (All / Abilities / Spells / Basic) and the matching rows, most probable first. With nothing typed and no chip, it lists the next five likeliest after the tiles. A pick made from search shows under the tiles, marked **Changed**.
     - the bonus action keeps its dropdown at any length.
-  - target chips with each player's probability, whenever Jev was asked about that option's targets (not only for the recommended pick, so switching keeps them)
+  - target chips with each player's probability, whenever Jev was asked about that option's targets (not only for the recommended pick, so switching keeps them). A single-target option takes **one** player: tapping a chip replaces the current target.
+  - **Multiattack targets:** a Multiattack whose attacks were parsed has no target chips. Instead it shows one pill per player it hits, with how many attacks that player takes and their probability ("Sefa ×3 68%"), and an **Assign** button. The recommendation still names one target, so every attack starts on it.
+    - Assign opens a sheet with one row per attack, in statblock order ("Claw 1", "Claw 2", "Sting"), each with its to-hit and damage and one button per player. One tap sets that attack's target. Reach is checked per attack, from that attack's own reach or range (a Longsword row and a Longbow row can differ). A player that attack can't reach this turn, even after moving, is labelled **Out of reach** but can still be picked (the DM has the final say). Each attack is checked against the monster's full speed on its own, not one shared movement budget. **All to <recommended player>** puts every attack back.
+    - On a phone the sheet rises from the bottom; on wider screens it is a centred dialog. Done closes it.
+    - A split differs from the recommendation, so the action is marked **Changed** and Apply logs it as not recommended.
+    - A Multiattack whose attacks couldn't be parsed keeps the single-target chips.
   - the concentration warnings for the DM's *current* picks, not just the recommendation's, so they update as rows are switched (by hand too). Each one sits directly under the action or bonus action row it concerns, as a bold orange banner. Each warning has a chip, e.g. "Keep Suggestion: Multiattack 22%", that swaps that part to the keep alternative.
 - **Override:** every part can be switched to any legal option.
 - **Apply** takes what the DM *actually* chose. It:

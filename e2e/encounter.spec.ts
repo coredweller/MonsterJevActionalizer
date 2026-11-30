@@ -2,11 +2,14 @@
  * T063: the encounter survives a reload, and an unreadable save starts the app empty with a warning.
  * T069: the settings (always shown above the statblock) save, survive a reload, and manual recharge skips the roll.
  * One turn per round: an applied round disables Recommend and offers Start turn beside it, and Undo takes the turn back.
+ * Multiattack targets: the per-attack sheet splits the attacks, and Apply logs each attack's target.
  */
 import { expect, test, type Page } from "@playwright/test";
 import { CORRUPT_KEY, STORAGE_KEY } from "@/app/useTrackers";
 import { apply, blankSituation, defaultPlayerTurn, suggestTemperament } from "@/lib/encounter/state";
+import type { Recommendation } from "@/lib/decide/types";
 import { StoreSchema, serialize } from "@/lib/encounter/storage";
+import { buildLegalOptions } from "@/lib/monster/options";
 import { MAESTRO, loadMonster, stored } from "./helpers";
 
 async function savedStore(page: Page) {
@@ -86,6 +89,83 @@ test("Undo takes back this round's applied turn and its recharge, and Recommend 
   await expect(page.getByRole("button", { name: "Available", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Battlefield" }).getByRole("button", { name: "Recommend" })).toBeEnabled();
   await expect.poll(async () => (await savedStore(page)).trackers[0]?.log).toEqual([]);
+});
+
+test("a Multiattack's attacks are assigned to players one by one, and the log names each attack's target", async ({ page }) => {
+  await loadMonster(page, MAESTRO, "Maestro Drazzuk");
+  // Ann and Bo are in melee reach; Cy is 300 ft away, beyond even a move.
+  const store = await savedStore(page);
+  const [saved] = store.trackers;
+  if (!saved) throw new Error("no tracker saved");
+  const situation = {
+    ...blankSituation(),
+    players: [
+      { ...defaultPlayerTurn("p1"), zone: "engaged" as const },
+      { ...defaultPlayerTurn("p2"), zone: "engaged" as const },
+      { ...defaultPlayerTurn("p3"), zone: "veryFar" as const, distanceFt: 300 },
+    ],
+  };
+  const roster = [
+    { id: "p1", name: "Ann", role: "melee" as const, class: "Fighter" },
+    { id: "p2", name: "Bo", role: "melee" as const, class: "Barbarian" },
+    { id: "p3", name: "Cy", role: "ranged" as const, class: "Ranger" },
+  ];
+  const tracker = { ...saved, roster, situation };
+  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [STORAGE_KEY, serialize({ ...store, trackers: [tracker] })] as const);
+  await page.reload();
+
+  // The decide route needs Jev, so the test answers it: the recommendation names one target, Ann.
+  const options = buildLegalOptions(tracker.reviewed, tracker.state, situation, tracker.settings.temperament);
+  const recommendation: Recommendation = {
+    moveBefore: "hold",
+    action: { key: "act_multiattack", targetIds: ["p1"] },
+    bonusAction: { key: "none" },
+    moveAfter: "hold",
+    tactic: null,
+    confidence: "high",
+    probabilities: {},
+    nouls: {},
+    warnings: [],
+    plan: { lead: "Striker", detail: "Ann is the likeliest target." },
+    targetP: { actions: { act_multiattack: { p1: 0.68, p2: 0.32 } }, bonusActions: {} },
+    adjustments: [],
+  };
+  await page.route("**/api/decide", (route) => route.fulfill({ json: { ok: true, recommendation, options, meta: { model: "test", latencyMs: 1 } } }));
+  await page.getByRole("region", { name: "Battlefield" }).getByRole("button", { name: "Recommend" }).click();
+
+  const card = page.getByRole("region", { name: "Recommendation" });
+  const pills = card.getByRole("group", { name: "Multiattack targets" });
+  await expect(pills).toContainText("Ann×268%");
+  await expect(card.getByRole("button", { name: "Apply as recommended" })).toBeVisible();
+
+  await pills.getByRole("button", { name: "Assign Multiattack's attacks to players" }).click();
+  const sheet = page.getByRole("dialog", { name: "Who does each attack hit?" });
+  await expect(sheet).toBeVisible();
+  const second = sheet.getByRole("group", { name: "Maestro's Blade 2" });
+  // Out of reach is labelled, not blocked: the DM has the final say.
+  await expect(second.getByRole("button", { name: /^Cy/ })).toContainText("Out of reach");
+  await expect(second.getByRole("button", { name: /^Cy/ })).toBeEnabled();
+  await second.getByRole("button", { name: /^Bo/ }).click();
+  await expect(second.getByRole("button", { name: /^Bo/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(second.getByRole("button", { name: /^Ann/ })).toHaveAttribute("aria-pressed", "false");
+
+  // "All to Ann" puts every attack back on the recommendation; then split again.
+  await sheet.getByRole("button", { name: "All to Ann (recommended)" }).click();
+  await expect(second.getByRole("button", { name: /^Ann/ })).toHaveAttribute("aria-pressed", "true");
+  await second.getByRole("button", { name: /^Bo/ }).click();
+  await sheet.getByRole("button", { name: "Done" }).click();
+  await expect(sheet).toBeHidden();
+
+  await expect(pills).toContainText("Ann×168%");
+  await expect(pills).toContainText("Bo×132%");
+  await expect(card.getByText("Changed")).toBeVisible();
+  await card.getByRole("button", { name: "Apply", exact: true }).click();
+
+  await expect(page.getByText("Multiattack: Maestro's Blade → Ann, Maestro's Blade → Bo")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Turn log" }).getByText("Overridden")).toBeVisible();
+  await expect
+    .poll(async () => (await savedStore(page)).trackers[0]?.log.at(-1)?.attackTargets?.map((a) => a.targetId))
+    .toEqual(["p1", "p2"]);
 });
 
 test("settings are saved, survive a reload, and manual recharge skips the roll", async ({ page }) => {

@@ -41,6 +41,17 @@ export const LeveledSpellSchema = z.object({
   availableLevels: z.array(z.number().int().min(1).max(9)).min(1),
 });
 
+/** One attack of a Multiattack: `count` times the ability `abilityId`, with that attack's own range. */
+export const MultiattackPartSchema = z.object({
+  abilityId: z.string(),
+  name: z.string(),
+  count: z.number().int().min(1),
+  /** One line: to-hit/DC, damage, range. */
+  summary: z.string(),
+  range: OptionRangeSchema,
+});
+export type MultiattackPart = z.infer<typeof MultiattackPartSchema>;
+
 const OptionBaseSchema = z.object({
   /** Jev criterion key: the ability id, the basic action name, or `none`. */
   key: z.string().regex(/^[a-z0-9_]+$/),
@@ -54,7 +65,10 @@ const OptionBaseSchema = z.object({
   concentration: z.boolean(),
   singleTarget: z.boolean(),
   area: z.boolean(),
+  /** The longest reach of its attacks for a Multiattack (see `attacks` for each one's own). */
   range: OptionRangeSchema,
+  /** Only on a Multiattack whose attacks were parsed, in statblock order. */
+  attacks: z.array(MultiattackPartSchema).min(1).optional(),
 });
 
 export const OptionSchema = z.discriminatedUnion("kind", [
@@ -231,6 +245,12 @@ function abilityOption(
   if (a.uses.kind === "slot") {
     option.leveledSpell = { baseLevel: a.uses.level, availableLevels: slotLevelsFrom(a.uses.level, state.slots) };
   }
+  const attacks = (a.multiattack ?? []).flatMap((part): MultiattackPart[] => {
+    const p = byId.get(part.abilityId);
+    if (!p) return [];
+    return [{ abilityId: p.id, name: p.name, count: part.count, summary: oneLine(summarize(p, names)), range: rangeFlags(reachOf(p, byId), targetable, speed, p.singleTarget) }];
+  });
+  if (attacks.length > 0) option.attacks = attacks;
   return option;
 }
 

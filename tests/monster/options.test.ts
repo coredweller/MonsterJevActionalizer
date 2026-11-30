@@ -343,6 +343,51 @@ describe("range flags", () => {
     expect(rangeOf(option(opts.actions, "act_multiattack")).ft).toBe(5);
   });
 
+  describe("Multiattack attacks, each with its own range", () => {
+    const longsword = ability({ id: "act_longsword", name: "Longsword", attack: { kind: "melee", bonus: 5, reach: 5 } });
+    const longbow = ability({ id: "act_longbow", name: "Longbow", attack: { kind: "ranged", bonus: 4, range: { normal: 150, long: 600 } } });
+    const multi = ability({
+      id: "act_multiattack",
+      name: "Multiattack",
+      multiattack: [
+        { abilityId: "act_longsword", count: 2 },
+        { abilityId: "act_longbow", count: 1 },
+      ],
+    });
+    // Speed 30: p1 is engaged (5 ft), p2 far (60 ft), p3 700 ft away.
+    const spread = situationWith([
+      playerTurn({ playerId: "p1", zone: "engaged" }),
+      playerTurn({ playerId: "p2", zone: "far" }),
+      playerTurn({ playerId: "p3", zone: "veryFar", distanceFt: 700 }),
+    ]);
+
+    it("lists each attack in statblock order with its count and its own range lists", () => {
+      const o = option(build(handReviewed("TunnelWasp", [multi, longsword, longbow]), spread).actions, "act_multiattack");
+      expect(o.attacks).toMatchObject([
+        { abilityId: "act_longsword", name: "Longsword", count: 2, range: { kind: "ft", ft: 5, inRangeNow: ["p1"], inRangeAfterMove: ["p1"] } },
+        { abilityId: "act_longbow", name: "Longbow", count: 1, range: { kind: "ft", ft: 600, inRangeNow: ["p1", "p2"], inRangeAfterMove: ["p1", "p2"] } },
+      ]);
+      expect(o.attacks?.every((a) => a.summary.length > 0)).toBe(true);
+      // The option's own range is still the longest reach, for Jev's flags and the out-of-range rule.
+      expect(rangeOf(o).ft).toBe(600);
+    });
+
+    it("leaves attacks off a Multiattack whose attacks weren't parsed, and off other options", () => {
+      const unparsed = ability({ id: "act_multiattack", name: "Multiattack", parsed: "none" });
+      const opts = build(handReviewed("TunnelWasp", [unparsed, longsword]), spread);
+      expect(option(opts.actions, "act_multiattack").attacks).toBeUndefined();
+      expect(option(opts.actions, "act_longsword").attacks).toBeUndefined();
+    });
+
+    it("GiantScorpion: Claw ×2 and Sting ×1", () => {
+      const o = option(build(extractedReviewed("GiantScorpion"), spread).actions, "act_multiattack");
+      expect(o.attacks?.map((a) => [a.name, a.count])).toEqual([
+        ["Claw", 2],
+        ["Sting", 1],
+      ]);
+    });
+  });
+
   it("spells use their range, and a self-origin area uses the area size", () => {
     const warpriest = build(extractedReviewed("AshenWarpriest"), players);
     expect(rangeOf(option(warpriest.actions, "spell_hold_person")).ft).toBe(60);

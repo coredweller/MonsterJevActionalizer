@@ -3,9 +3,9 @@
  * the ApplyChoice built from them. Not interpret's `RecommendationDraft`. Maps between
  * Recommendation, LegalOptions and ApplyChoice; the card (components/RecommendationCard.tsx) renders it.
  */
-import type { ApplyChoice, ChosenAction, Movement, Situation } from "../encounter/types";
+import type { ApplyChoice, AttackTarget, ChosenAction, Movement, Situation } from "../encounter/types";
 import { describeUses } from "../monster/describe";
-import type { LegalOptions, Option } from "../monster/options";
+import type { LegalOptions, Option, OptionRange } from "../monster/options";
 import type { Ability } from "../monster/types";
 import type { Cluster } from "./clusters";
 import { rankOptions } from "./questions";
@@ -23,6 +23,8 @@ export interface PickDraft {
   readonly clusterId: string | null;
   /** Used only for a slot spell; required before Apply. */
   readonly slotLevel: number | null;
+  /** Used only in "attacks" target mode: one target per attack (see `attackRows`); null = no target. */
+  readonly attackTargets: readonly (string | null)[];
 }
 
 /** Everything the DM can set on the card. `null` movement = still to pick. */
@@ -33,9 +35,9 @@ export interface Draft {
   readonly moveAfter: Movement | null;
 }
 
-const UNPICKED: PickDraft = { key: null, targetIds: [], clusterId: null, slotLevel: null };
+const UNPICKED: PickDraft = { key: null, targetIds: [], clusterId: null, slotLevel: null, attackTargets: [] };
 
-export const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
+export const sameIds = <T extends string | null>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((id, i) => id === b[i]);
 const inSituationOrder = (ids: readonly string[], situation: Situation) =>
   situation.players.map((p) => p.playerId).filter((id) => ids.includes(id));
 
@@ -52,19 +54,83 @@ function abilityIdOf(o: Option): string | null {
 
 /**
  * How an option's targets are picked. An area action aims at a group (its id is logged on Apply).
- * A bonus action has no group field in ApplyChoice, so an area bonus action lists players instead.
+ * A bonus action has no group or per-attack field in ApplyChoice, so it lists players instead.
+ * A Multiattack whose attacks were parsed is aimed attack by attack.
  */
-export function targetMode(o: Option, part: Part): "cluster" | "players" | "none" {
+export function targetMode(o: Option, part: Part): "cluster" | "attacks" | "players" | "none" {
   if (o.range.kind === "noTarget") return "none";
-  return o.area && part === "action" ? "cluster" : "players";
+  if (part === "bonus") return "players";
+  if (o.attacks) return "attacks";
+  return o.area ? "cluster" : "players";
 }
 
-function draftPick(pick: ActionPick, part: Part, situation: Situation): PickDraft {
+/** One attack of a Multiattack, spelled out: "Claw 1", "Claw 2", "Sting". */
+export interface AttackRow {
+  readonly abilityId: string;
+  readonly name: string;
+  /** The name, numbered when the Multiattack makes that attack more than once. */
+  readonly label: string;
+  readonly summary: string;
+  readonly range: OptionRange;
+}
+
+/** Each attack of a parsed Multiattack in statblock order, one row per attack made; [] for any other option. */
+export function attackRows(o: Option): AttackRow[] {
+  const parts = o.attacks ?? [];
+  const made = (name: string) => parts.filter((p) => p.name === name).reduce((n, p) => n + p.count, 0);
+  const seen = new Map<string, number>();
+  return parts.flatMap((p) =>
+    Array.from({ length: p.count }, () => {
+      const nth = (seen.get(p.name) ?? 0) + 1;
+      seen.set(p.name, nth);
+      const label = made(p.name) > 1 ? `${p.name} ${nth}` : p.name;
+      return { abilityId: p.abilityId, name: p.name, label, summary: p.summary, range: p.range };
+    }),
+  );
+}
+
+/** True when the attack can't reach the player this turn, even after moving (the DM may still pick them). */
+export function outOfReach(range: OptionRange, playerId: string): boolean {
+  switch (range.kind) {
+    case "ft":
+      return !range.inRangeAfterMove.includes(playerId);
+    case "unknown":
+      return !range.possibleTargetIds.includes(playerId);
+    case "noTarget":
+      return false;
+  }
+}
+
+/** The pick with attack `index` aimed at `targetId` (null = no target). */
+export function setAttackTarget(pick: PickDraft, index: number, targetId: string | null): PickDraft {
+  if (index < 0 || index >= pick.attackTargets.length) throw new Error(`setAttackTarget: there is no attack ${index}`);
+  return { ...pick, attackTargets: pick.attackTargets.map((id, i) => (i === index ? targetId : id)) };
+}
+
+/** The pick with every attack aimed at `targetId`. */
+export const allAttacksTo = (pick: PickDraft, targetId: string): PickDraft => ({ ...pick, attackTargets: pick.attackTargets.map(() => targetId) });
+
+/** How many attacks each player takes, in situation order; players with none are left out. */
+export function attackCounts(attackTargets: readonly (string | null)[], situation: Situation): { playerId: string; count: number }[] {
+  return situation.players.map((p) => ({ playerId: p.playerId, count: attackTargets.filter((id) => id === p.playerId).length })).filter((c) => c.count > 0);
+}
+
+/** The targets after tapping a player's chip: a single-target option takes one player, any other adds or removes one. */
+export function chipTargets(o: Option, current: readonly string[], playerId: string, on: boolean, situation: Situation): string[] {
+  if (o.singleTarget) return on ? [playerId] : [];
+  return inSituationOrder(on ? [...current, playerId] : current.filter((id) => id !== playerId), situation);
+}
+
+function draftPick(pick: ActionPick, list: readonly Option[], part: Part, situation: Situation): PickDraft {
+  const targetIds = inSituationOrder(pick.targetIds ?? [], situation);
+  const option = list.find((o) => o.key === pick.key);
   return {
     key: pick.key,
-    targetIds: inSituationOrder(pick.targetIds ?? [], situation),
+    targetIds,
     clusterId: part === "action" ? (pick.clusterId ?? null) : null,
     slotLevel: pick.slotLevel ?? null,
+    // The recommendation names one target for a Multiattack, so every attack starts on it.
+    attackTargets: option ? attackRows(option).map(() => targetIds[0] ?? null) : [],
   };
 }
 
@@ -80,8 +146,8 @@ export function initialDraft(rec: Recommendation | null, options: LegalOptions, 
   if (rec) {
     return {
       moveBefore: rec.moveBefore,
-      action: draftPick(rec.action, "action", situation),
-      bonus: draftPick(rec.bonusAction, "bonus", situation),
+      action: draftPick(rec.action, options.actions, "action", situation),
+      bonus: draftPick(rec.bonusAction, options.bonusActions, "bonus", situation),
       moveAfter: rec.moveAfter,
     };
   }
@@ -129,9 +195,11 @@ export function recommendationProblem(
 export function switchPick(key: string | null, list: readonly Option[], recommended: PickDraft | null): PickDraft {
   if (key === null) return UNPICKED;
   if (recommended !== null && key === recommended.key) return recommended;
-  const levels = list.find((o) => o.key === key)?.leveledSpell?.availableLevels ?? [];
+  const option = list.find((o) => o.key === key);
+  const levels = option?.leveledSpell?.availableLevels ?? [];
   // A single legal slot level isn't a choice, so it is filled in (interpret's "only" pick does the same).
-  return { key, targetIds: [], clusterId: null, slotLevel: levels.length === 1 ? (levels[0] ?? null) : null };
+  const slotLevel = levels.length === 1 ? (levels[0] ?? null) : null;
+  return { key, targetIds: [], clusterId: null, slotLevel, attackTargets: option ? attackRows(option).map(() => null) : [] };
 }
 
 /** Keys with their probability, most probable first, ties in `keys` (legal) order; a key missing from `dist` is 0. */
@@ -145,11 +213,21 @@ export function runnerUp<K extends string>(keys: readonly K[], dist: Readonly<Re
 }
 
 const samePick = (a: PickDraft, b: PickDraft) =>
-  a.key === b.key && a.clusterId === b.clusterId && a.slotLevel === b.slotLevel && sameIds(a.targetIds, b.targetIds);
+  a.key === b.key &&
+  a.clusterId === b.clusterId &&
+  a.slotLevel === b.slotLevel &&
+  sameIds(a.targetIds, b.targetIds) &&
+  sameIds(a.attackTargets, b.attackTargets);
 export const sameDraft = (a: Draft, b: Draft) =>
   a.moveBefore === b.moveBefore && a.moveAfter === b.moveAfter && samePick(a.action, b.action) && samePick(a.bonus, b.bonus);
 
-function chosenFor(list: readonly Option[], pick: PickDraft, part: Part, clusters: readonly Cluster[]): { chosen: ChosenAction | null; missing: string[] } {
+function chosenFor(
+  list: readonly Option[],
+  pick: PickDraft,
+  part: Part,
+  clusters: readonly Cluster[],
+  situation: Situation,
+): { chosen: ChosenAction | null; missing: string[] } {
   if (pick.key === null) return { chosen: null, missing: list.length > 0 ? [PART_LABEL[part]] : [] };
   const option = list.find((o) => o.key === pick.key);
   if (!option) throw new Error(`buildChoice: "${pick.key}" is not a legal ${PART_LABEL[part].toLowerCase()}`);
@@ -162,6 +240,15 @@ function chosenFor(list: readonly Option[], pick: PickDraft, part: Part, cluster
     case "cluster": {
       const cluster = clusters.find((c) => c.id === pick.clusterId);
       return { chosen: cluster ? { ...base, targetIds: cluster.playerIds, clusterId: cluster.id } : { ...base, targetIds: [] }, missing };
+    }
+    case "attacks": {
+      const rows = attackRows(option);
+      if (rows.length !== pick.attackTargets.length) {
+        throw new Error(`buildChoice: "${option.key}" makes ${rows.length} attacks but the draft aims ${pick.attackTargets.length}`);
+      }
+      const attackTargets = rows.map((r, i): AttackTarget => ({ abilityId: r.abilityId, name: r.name, targetId: pick.attackTargets[i] ?? null }));
+      const hit = attackTargets.flatMap((a) => (a.targetId === null ? [] : [a.targetId]));
+      return { chosen: { ...base, targetIds: inSituationOrder(hit, situation), attackTargets }, missing };
     }
     case "players":
       return { chosen: { ...base, targetIds: [...pick.targetIds] }, missing };
@@ -178,8 +265,8 @@ export function buildChoice(
   situation: Situation,
   recommended: boolean,
 ): { ok: true; choice: ApplyChoice } | { ok: false; missing: string[] } {
-  const action = chosenFor(options.actions, draft.action, "action", clusters);
-  const bonus = chosenFor(options.bonusActions, draft.bonus, "bonus", clusters);
+  const action = chosenFor(options.actions, draft.action, "action", clusters, situation);
+  const bonus = chosenFor(options.bonusActions, draft.bonus, "bonus", clusters, situation);
   const { moveBefore, moveAfter } = draft;
   const missing = [...(moveBefore === null ? ["Move before"] : []), ...action.missing, ...bonus.missing, ...(moveAfter === null ? ["Move after"] : [])];
   if (moveBefore === null || moveAfter === null || missing.length > 0) return { ok: false, missing };

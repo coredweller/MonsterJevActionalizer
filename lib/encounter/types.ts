@@ -101,6 +101,14 @@ export type TurnResult = z.infer<typeof TurnResultSchema>;
 
 export const SlotLevelSchema = z.number().int().min(1).max(9);
 
+/** One attack of a Multiattack and the player it targeted; `targetId` null = left without a target. */
+export const AttackTargetSchema = z.object({
+  abilityId: z.string(),
+  name: z.string(),
+  targetId: z.string().nullable(),
+});
+export type AttackTarget = z.infer<typeof AttackTargetSchema>;
+
 export const TurnLogEntrySchema = z.object({
   round: z.number().int().min(1),
   moveBefore: MovementSchema,
@@ -108,6 +116,8 @@ export const TurnLogEntrySchema = z.object({
   actionId: z.string().nullable(),
   actionName: z.string(),
   targetIds: z.array(z.string()),
+  /** A Multiattack's target per attack, in attack order. */
+  attackTargets: z.array(AttackTargetSchema).optional(),
   clusterId: z.string().optional(),
   /** Slot spent by the action. */
   slotLevel: SlotLevelSchema.optional(),
@@ -137,7 +147,11 @@ export const ChosenOptionSchema = z.object({
 });
 export type ChosenOption = z.infer<typeof ChosenOptionSchema>;
 
-export const ChosenActionSchema = ChosenOptionSchema.extend({ clusterId: z.string().optional() });
+export const ChosenActionSchema = ChosenOptionSchema.extend({
+  clusterId: z.string().optional(),
+  /** A Multiattack's target per attack, in attack order. `targetIds` is then the distinct players hit. */
+  attackTargets: z.array(AttackTargetSchema).optional(),
+});
 export type ChosenAction = z.infer<typeof ChosenActionSchema>;
 
 /** What the DM actually chose for the turn: the input to `apply` (data-model.md reducers). */

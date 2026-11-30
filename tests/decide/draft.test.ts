@@ -8,7 +8,13 @@ import { buildScenario } from "@/fixtures/jev/scenarios";
 import { buildClusters } from "@/lib/decide/clusters";
 import {
   type Draft,
+  allAttacksTo,
+  attackCounts,
+  attackRows,
   buildChoice,
+  chipTargets,
+  outOfReach,
+  setAttackTarget,
   initialDraft,
   optionKind,
   optionSubtitle,
@@ -62,14 +68,14 @@ function recommendation(edit: { action?: ActionPick; bonusAction?: ActionPick } 
   };
 }
 
-const UNPICKED = { key: null, targetIds: [], clusterId: null, slotLevel: null };
+const UNPICKED = { key: null, targetIds: [], clusterId: null, slotLevel: null, attackTargets: [] };
 
 describe("initialDraft", () => {
   it("starts from the recommendation, targets in situation order, with no group on the bonus action", () => {
     expect(initialDraft(recommendation(), options, situation)).toEqual({
       moveBefore: "hold",
-      action: { key: "spell_shatter", targetIds: ["kell", "iso"], clusterId: "cluster_1", slotLevel: 3 },
-      bonus: { key: "bon_unsettling_words", targetIds: ["bree"], clusterId: null, slotLevel: null },
+      action: { key: "spell_shatter", targetIds: ["kell", "iso"], clusterId: "cluster_1", slotLevel: 3, attackTargets: [] },
+      bonus: { key: "bon_unsettling_words", targetIds: ["bree"], clusterId: null, slotLevel: null, attackTargets: [] },
       moveAfter: "retreat",
     });
   });
@@ -175,7 +181,7 @@ describe("buildChoice", () => {
   it("aims an area action at the group's members and logs the group; no bonus action is null", () => {
     const draft: Draft = {
       moveBefore: "closeIn",
-      action: { key: "spell_shatter", targetIds: [], clusterId: "cluster_1", slotLevel: 4 },
+      action: { key: "spell_shatter", targetIds: [], clusterId: "cluster_1", slotLevel: 4, attackTargets: [] },
       bonus: { ...UNPICKED, key: "none" },
       moveAfter: "hold",
     };
@@ -195,8 +201,8 @@ describe("buildChoice", () => {
   it("allows an area action with no group, players for a bonus action, and any player as a target, downed included (F18)", () => {
     const draft: Draft = {
       moveBefore: "hold",
-      action: { key: "spell_shatter", targetIds: [], clusterId: null, slotLevel: 2 },
-      bonus: { key: "bon_unsettling_words", targetIds: ["wren"], clusterId: null, slotLevel: null },
+      action: { key: "spell_shatter", targetIds: [], clusterId: null, slotLevel: 2, attackTargets: [] },
+      bonus: { key: "bon_unsettling_words", targetIds: ["wren"], clusterId: null, slotLevel: null, attackTargets: [] },
       moveAfter: "hold",
     };
     const built = buildChoice(draft, options, clusters, situation, false);
@@ -231,7 +237,7 @@ describe("buildChoice", () => {
   it("builds a choice apply accepts, spending the picked slot", () => {
     const draft: Draft = {
       moveBefore: "hold",
-      action: { key: "spell_shatter", targetIds: [], clusterId: "cluster_1", slotLevel: 5 },
+      action: { key: "spell_shatter", targetIds: [], clusterId: "cluster_1", slotLevel: 5, attackTargets: [] },
       bonus: { ...UNPICKED, key: "none" },
       moveAfter: "hold",
     };
@@ -240,6 +246,124 @@ describe("buildChoice", () => {
     const after = apply(tracker, built.choice);
     expect(after.log).toHaveLength(tracker.log.length + 1);
     expect(after.log.at(-1)).toMatchObject({ actionId: "spell_shatter", slotLevel: 5, clusterId: "cluster_1", recommended: false });
+  });
+});
+
+describe('Multiattack targets per attack (PLAN.md "Multiattack targets")', () => {
+  // The scenario's Multiattack is Maestro's Blade ×2, reach 5 ft: Kell and Iso can be reached after moving, Wren and Bree can't.
+  const multiattack = option(options.actions, "act_multiattack");
+  const recommendIso = recommendation({ action: { key: "act_multiattack", targetIds: ["iso"] } });
+  const start = initialDraft(recommendIso, options, situation);
+  const draftWith = (attackTargets: (string | null)[]): Draft => ({ ...start, action: { ...start.action, attackTargets } });
+
+  it("aims a parsed Multiattack attack by attack, an unparsed one at players", () => {
+    expect(targetMode(multiattack, "action")).toBe("attacks");
+    const { attacks: _parsed, ...unparsed } = multiattack;
+    expect(targetMode(unparsed, "action")).toBe("players");
+  });
+
+  it("spells out each attack, numbering a repeated name, with that attack's own range", () => {
+    expect(attackRows(multiattack)).toEqual([
+      {
+        abilityId: "act_maestro_s_blade",
+        name: "Maestro's Blade",
+        label: "Maestro's Blade 1",
+        summary: expect.any(String),
+        range: multiattack.attacks?.[0]?.range,
+      },
+      {
+        abilityId: "act_maestro_s_blade",
+        name: "Maestro's Blade",
+        label: "Maestro's Blade 2",
+        summary: expect.any(String),
+        range: multiattack.attacks?.[0]?.range,
+      },
+    ]);
+    const scorpionLike: Option = {
+      ...multiattack,
+      attacks: [
+        { abilityId: "act_claw", name: "Claw", count: 2, summary: "", range: { kind: "noTarget" } },
+        { abilityId: "act_sting", name: "Sting", count: 1, summary: "", range: { kind: "noTarget" } },
+      ],
+    };
+    expect(attackRows(scorpionLike).map((r) => r.label)).toEqual(["Claw 1", "Claw 2", "Sting"]);
+    expect(attackRows(option(options.actions, "spell_shatter"))).toEqual([]);
+  });
+
+  it("starts every attack on the recommended target; by hand, on nobody", () => {
+    expect(start.action.attackTargets).toEqual(["iso", "iso"]);
+    expect(switchPick("act_multiattack", options.actions, null).attackTargets).toEqual([null, null]);
+    expect(switchPick("act_multiattack", options.actions, start.action)).toBe(start.action);
+  });
+
+  it("sets one attack's target, or every attack's", () => {
+    const split = setAttackTarget(start.action, 1, "kell");
+    expect(split.attackTargets).toEqual(["iso", "kell"]);
+    expect(setAttackTarget(split, 0, null).attackTargets).toEqual([null, "kell"]);
+    expect(allAttacksTo(split, "iso").attackTargets).toEqual(["iso", "iso"]);
+    expect(() => setAttackTarget(split, 2, "kell")).toThrow("attack 2");
+  });
+
+  it("counts attacks per player for the pills, in situation order, leaving out attacks with no target", () => {
+    expect(attackCounts(["iso", "kell", "iso", null], situation)).toEqual([
+      { playerId: "kell", count: 1 },
+      { playerId: "iso", count: 2 },
+    ]);
+    expect(attackCounts([null, null], situation)).toEqual([]);
+  });
+
+  it("an attack can't reach a player it can't hit this turn, even after moving", () => {
+    const [blade] = attackRows(multiattack);
+    if (!blade) throw new Error("expected an attack row");
+    expect(["wren", "kell", "iso", "bree"].map((id) => outOfReach(blade.range, id))).toEqual([true, false, false, true]);
+    expect(outOfReach({ kind: "unknown", possibleTargetIds: ["kell"] }, "bree")).toBe(true);
+    expect(outOfReach({ kind: "unknown", possibleTargetIds: ["kell"] }, "kell")).toBe(false);
+    expect(outOfReach({ kind: "noTarget" }, "kell")).toBe(false);
+  });
+
+  it("a split differs from the recommendation; putting every attack back doesn't", () => {
+    expect(sameDraft(start, draftWith(["iso", "kell"]))).toBe(false);
+    expect(sameDraft(start, draftWith(["iso", "iso"]))).toBe(true);
+  });
+
+  it("builds each attack's target, and the distinct players hit as targetIds, out-of-reach and unaimed attacks allowed", () => {
+    const built = buildChoice(draftWith(["bree", null]), options, clusters, situation, false);
+    if (!built.ok) throw new Error(`expected a choice, missing ${built.missing.join(", ")}`);
+    expect(built.choice.action).toEqual({
+      key: "act_multiattack",
+      name: "Multiattack",
+      abilityId: "act_multiattack",
+      targetIds: ["bree"],
+      attackTargets: [
+        { abilityId: "act_maestro_s_blade", name: "Maestro's Blade", targetId: "bree" },
+        { abilityId: "act_maestro_s_blade", name: "Maestro's Blade", targetId: null },
+      ],
+    });
+    const twoPlayers = buildChoice(draftWith(["iso", "kell"]), options, clusters, situation, false);
+    if (!twoPlayers.ok) throw new Error("expected a choice");
+    expect(twoPlayers.choice.action?.targetIds).toEqual(["kell", "iso"]);
+    expect(
+      apply(tracker, twoPlayers.choice)
+        .log.at(-1)
+        ?.attackTargets?.map((a) => a.targetId),
+    ).toEqual(["iso", "kell"]);
+  });
+});
+
+describe("chipTargets: tapping a target chip", () => {
+  const charm = option(options.actions, "spell_charm_person");
+  const shatter = option(options.actions, "spell_shatter");
+
+  it("replaces the target of a single-target option, or clears it", () => {
+    expect(charm.singleTarget).toBe(true);
+    expect(chipTargets(charm, ["kell"], "iso", true, situation)).toEqual(["iso"]);
+    expect(chipTargets(charm, ["kell"], "kell", false, situation)).toEqual([]);
+  });
+
+  it("adds or removes a player for any other option, in situation order", () => {
+    expect(shatter.singleTarget).toBe(false);
+    expect(chipTargets(shatter, ["iso"], "kell", true, situation)).toEqual(["kell", "iso"]);
+    expect(chipTargets(shatter, ["kell", "iso"], "kell", false, situation)).toEqual(["iso"]);
   });
 });
 
