@@ -21,7 +21,7 @@ import {
   type Part,
   type PickDraft,
 } from "@/lib/decide/draft";
-import { MOVEMENT_LABELS } from "@/lib/decide/explain";
+import { movementLabel } from "@/lib/decide/explain";
 import { concentrationNotes, type ConcentrationNote } from "@/lib/decide/interpret";
 import type { BlockedRecommendation, Confidence, Recommendation } from "@/lib/decide/types";
 import { apply, sameSituation } from "@/lib/encounter/state";
@@ -39,8 +39,6 @@ const CONFIDENCE: Record<Confidence, { label: string; tone: "green" | "amber" | 
   dmsCall: { label: "DM's call", tone: "red" },
 };
 
-const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const movementLabel = (m: Movement) => capitalize(MOVEMENT_LABELS[m]);
 const pct = (p: number) => `${Math.round(p * 100)}%`;
 
 /** One question's distribution from the recommendation, by key. */

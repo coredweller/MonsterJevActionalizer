@@ -161,11 +161,22 @@ test("a Multiattack's attacks are assigned to players one by one, and the log na
   await expect(card.getByText("Changed")).toBeVisible();
   await card.getByRole("button", { name: "Apply", exact: true }).click();
 
-  await expect(page.getByText("Multiattack: Maestro's Blade → Ann, Maestro's Blade → Bo")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Turn log" }).getByText("Overridden")).toBeVisible();
+  // The log gives each attack its own line.
+  const turnLog = page.getByRole("region", { name: "Turn log" });
+  const attackLines = turnLog.locator("dd ul li");
+  await expect(attackLines).toHaveText(["Maestro's Blade→ Ann", "Maestro's Blade→ Bo"]);
+  await expect(turnLog.getByText("Overridden")).toBeVisible();
+  await expect(turnLog.getByText("Hold, then hold")).toBeVisible();
   await expect
     .poll(async () => (await savedStore(page)).trackers[0]?.log.at(-1)?.attackTargets?.map((a) => a.targetId))
     .toEqual(["p1", "p2"]);
+
+  // Unchanged, both attacks go to Ann and share one line.
+  await page.getByRole("button", { name: "Undo round 1's turn" }).click();
+  await page.getByRole("region", { name: "Battlefield" }).getByRole("button", { name: "Recommend" }).click();
+  await card.getByRole("button", { name: "Apply as recommended" }).click();
+  await expect(attackLines).toHaveText(["Maestro's Blade ×2→ Ann"]);
+  await expect(turnLog.getByText("Recommended")).toBeVisible();
 });
 
 test("settings are saved, survive a reload, and manual recharge skips the roll", async ({ page }) => {

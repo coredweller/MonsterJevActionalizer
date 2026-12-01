@@ -25,6 +25,9 @@ export const MOVEMENT_LABELS: Record<Movement, string> = {
   flyUp: "fly up",
 };
 
+/** A movement's label to show on its own: "Hold", "Close in". */
+export const movementLabel = (m: Movement) => capitalize(MOVEMENT_LABELS[m]);
+
 export const pct = (p: number) => `${Math.round(p * 100)}%`;
 
 /** How the group was picked: Jev's %, the only group, or interpret's fallback rule. */

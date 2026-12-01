@@ -1,6 +1,6 @@
 "use client";
 
-import { MOVEMENT_LABELS } from "@/lib/decide/explain";
+import { MOVEMENT_LABELS, movementLabel } from "@/lib/decide/explain";
 import { canUndo, recordResult, undoLastTurn } from "@/lib/encounter/state";
 import { TurnResultSchema, type AttackTarget, type Player, type TurnLogEntry, type TurnResult, type Tracker } from "@/lib/encounter/types";
 import { Badge, Button, Panel, ToggleChip, inputClass, labelClass } from "./ui";
@@ -15,9 +15,31 @@ function targetName(id: string, roster: readonly Player[]): string {
 
 const targetNames = (ids: readonly string[], roster: readonly Player[]) => ids.map((id) => targetName(id, roster)).join(", ");
 
-/** "Multiattack: Claw → Ann, Claw → Bo, Sting → no target" */
-function describeAttacks(name: string, attacks: readonly AttackTarget[], roster: readonly Player[]): string {
-  return `${name}: ${attacks.map((a) => `${a.name} → ${a.targetId === null ? "no target" : targetName(a.targetId, roster)}`).join(", ")}`;
+/**
+ * A Multiattack's name, then one line per attack in attack order ("Claw → Ann"). Back-to-back attacks
+ * of the same name on the same player share a line ("Claw ×2 → Ann"). Names sit in a column so the
+ * arrows line up, and a line never wraps mid-attack.
+ */
+function AttackLines({ name, attacks, roster }: { name: string; attacks: readonly AttackTarget[]; roster: readonly Player[] }) {
+  const lines: { name: string; targetId: string | null; count: number }[] = [];
+  for (const a of attacks) {
+    const last = lines.at(-1);
+    if (last && last.name === a.name && last.targetId === a.targetId) last.count++;
+    else lines.push({ name: a.name, targetId: a.targetId, count: 1 });
+  }
+  return (
+    <>
+      <span className="font-semibold">{name}</span>
+      <ul className="mt-0.5 grid grid-cols-[max-content_max-content] gap-x-2">
+        {lines.map((l, i) => (
+          <li key={i} className="contents">
+            <span className="whitespace-nowrap">{l.count > 1 ? `${l.name} ×${l.count}` : l.name}</span>
+            <span className="whitespace-nowrap">→ {l.targetId === null ? "no target" : targetName(l.targetId, roster)}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
 }
 
 /** "Fireball (level 3 slot) → group: Ann, Bo" */
@@ -73,11 +95,13 @@ function Entry({
   onUndo: (() => void) | undefined;
 }) {
   const action =
-    entry.actionId === null
-      ? "No action"
-      : entry.attackTargets
-        ? describeAttacks(entry.actionName, entry.attackTargets, roster)
-        : describePart(entry.actionName, entry.targetIds, entry.slotLevel, entry.clusterId !== undefined, roster);
+    entry.actionId === null ? (
+      "No action"
+    ) : entry.attackTargets ? (
+      <AttackLines name={entry.actionName} attacks={entry.attackTargets} roster={roster} />
+    ) : (
+      describePart(entry.actionName, entry.targetIds, entry.slotLevel, entry.clusterId !== undefined, roster)
+    );
 
   return (
     <article className="rounded-md border border-(--accent-line) p-3 text-sm">
@@ -103,7 +127,7 @@ function Entry({
         )}
         <dt className="text-stone-600">Move</dt>
         <dd>
-          {MOVEMENT_LABELS[entry.moveBefore]}, then {MOVEMENT_LABELS[entry.moveAfter]}
+          {movementLabel(entry.moveBefore)}, then {MOVEMENT_LABELS[entry.moveAfter]}
         </dd>
       </dl>
 

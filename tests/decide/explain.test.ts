@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { buildScenario } from "@/fixtures/jev/scenarios";
-import { explain } from "@/lib/decide/explain";
+import { explain, movementLabel } from "@/lib/decide/explain";
 import type { RecommendationDraft } from "@/lib/decide/types";
 
 const { tracker } = buildScenario("concentrating-caster");
@@ -100,5 +100,12 @@ describe("explain: the plan line", () => {
       detail: "Targeting Sefa (code pick: lowest apparent HP in range).",
     });
     expect(explain(draft({ ...noTactic, action: { key: "dash" } }), roster).plan).toEqual({ lead: "No clear plan", detail: "" });
+  });
+});
+
+describe("movementLabel", () => {
+  it("is the movement's label with a capital first letter", () => {
+    expect(movementLabel("hold")).toBe("Hold");
+    expect(movementLabel("reachOther")).toBe("Reach another target");
   });
 });

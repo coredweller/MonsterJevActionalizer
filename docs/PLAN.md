@@ -183,7 +183,13 @@ A tracker belongs to one monster. It holds:
 
 **Reminders** (legendary actions and their options, reactions, lair actions) are the statblock's own sections, so they show from round 1 on, since the first round is played without pressing Start turn.
 
-**Turn log:** each turn records the action, target, move and slot actually used, plus a result the DM notes (hit / miss / downed / effect). For a Multiattack it also records which player each attack targeted ("Claw → Ann, Claw → Bo, Sting → Ann"). The **last 3 turns** go into Jev's state.
+**Turn log:** each turn records the action, target, move and slot actually used, plus the results the DM notes. For a Multiattack it also records which player each attack targeted ("Claw → Ann, Claw → Bo, Sting → Ann"). The **last 3 turns** go into Jev's state.
+
+**Turn results** are recorded in two parts, since a roll and a player's state are different things:
+- **Rolls:** one line per roll the turn made, each with its own two-way switch. That is one line per Multiattack attack (a "Claw ×2" line splits into two, since the claws can land differently), one per player caught in an area effect, one per target of a multi-target spell, and the bonus action's own lines. The switch comes from the ability: **Hit / Miss** when it has an attack roll (an attack with a rider save is still Hit / Miss), **Failed / Saved** when it only has a save. An ability with neither, such as an unknown spell or a buff, gets no switch. Pressing the picked side again clears it.
+- **After the turn:** each player the turn touched, listed once, with **Downed** and **Effect** toggles. Both can be on at once. They only record what happened, and don't change the player's row.
+
+A turn with no action and no targets has no result lines, only the note. Turn-level results from older saves are dropped when they load, since they can't be split per attack or per player. The rest of the entry is kept.
 
 ## Situation form
 **Party roster** (saved per tracker, in the sidebar under the trackers): name, role (melee / ranged / caster / healer), class, and AC if known. Each player is a one-line summary; Edit opens their fields in place. Below `xl` the sidebar is a drawer, so on a tablet the party is one tap away.
@@ -321,7 +327,7 @@ Copy these from `F:\Projects\AI\ClaudeCore\.claude\` into this repo's `.claude/`
    - `extract.ts`: 2014 and 2024 wording, and trait-granted bonus actions, against the monsters in `fixtures/monsters/` (supplied by the DM, plus the authored AshenWarpriest and the 2024-wording BriarthornHag).
    - `options.ts`: recharge spent, slots used up, incapacitated, speed 0, range from zones, fly speed.
    - `interpret.ts`: the consistency rules, using recorded responses in `fixtures/jev/`.
-   - `state.ts`: Apply spends what was chosen, Duplicate resets state, the log keeps the last 3 turns, and recharge rolls work.
+   - `state.ts`: Apply spends what was chosen, Duplicate resets state, the log keeps the last 3 turns, recharge rolls work, and each roll and each touched player's Downed / Effect is recorded and cleared on its own.
    - `normalize.ts`: one case per known drift. That covers an empty Equipment block, a string `Level`, the `"Legendary Actions"` alias, `Weapon` → `Weapons`, and a general-to-legendary upgrade with CR and proficiency bonus filled in. A fixed monster must then pass zod, and normalizing an already-valid monster must produce zero changes.
    - Fixtures: every `fixtures/monsters/*.json` passes strict zod validation with zero normalizer changes.
 2. **Browser tests (Playwright, `npm run test:e2e`):** the real app in Chromium. Monsters are loaded through the loader UI, and no test calls Jev.
@@ -342,3 +348,4 @@ Copy these from `F:\Projects\AI\ClaudeCore\.claude\` into this repo's `.claude/`
 - An LLM narration or tiebreak step, if showing the alternatives turns out not to be enough.
 - Deciding legendary actions.
 - Exporting and importing a session.
+- Letting a turn's Downed toggle set that player's apparent HP to "down" for the next turn.
