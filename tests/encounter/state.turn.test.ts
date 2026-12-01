@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import {
   apply,
   createTracker,
-  recordResult,
+  recordNote,
+  recordPlayerResult,
+  recordRoll,
   setConcentration,
   setConditions,
   setHp,
@@ -12,6 +14,7 @@ import {
   setSettings,
   setSlots,
   startTurn,
+  touchedPlayers,
 } from "@/lib/encounter/state";
 import { TrackerSchema, type ApplyChoice, type Tracker } from "@/lib/encounter/types";
 import { ability, handReviewed, slots } from "../helpers/reviewed";
@@ -22,8 +25,8 @@ const NOW = "2026-10-12T12:00:00.000Z";
 const warpriest = handReviewed(
   "AshenWarpriest",
   [
-    ability({ id: "act_mace", name: "Mace" }),
-    ability({ id: "act_ash_burst", name: "Ash Burst", uses: { kind: "recharge", min: 5 }, singleTarget: false }),
+    ability({ id: "act_mace", name: "Mace", attack: { kind: "melee", bonus: 5, reach: 5 } }),
+    ability({ id: "act_ash_burst", name: "Ash Burst", uses: { kind: "recharge", min: 5 }, singleTarget: false, save: { ability: "Dexterity", dc: 13 } }),
     ability({ id: "act_cinder_ward", name: "Cinder Ward", uses: { kind: "per-day", max: 2 } }),
     ability({ id: "act_ember_roar", name: "Ember Roar", uses: { kind: "recharge", min: 6 }, singleTarget: false }),
     ability({ id: "spl_hold_person", name: "Hold Person", source: "Spellcasting", uses: { kind: "slot", level: 2 }, spellLevel: 2, concentration: true }),
@@ -108,48 +111,94 @@ describe("startTurn", () => {
   });
 });
 
-describe("recordResult", () => {
+describe("recording a turn's results", () => {
+  /** Mace at p1, then Ash Burst on p1 and p2: one attack roll and two saves across two turns. */
   const mace: ApplyChoice = {
     moveBefore: "hold",
-    action: { key: "act_mace", name: "Mace", abilityId: "act_mace", targetIds: [] },
+    action: { key: "act_mace", name: "Mace", abilityId: "act_mace", targetIds: ["p1"] },
     bonusAction: null,
     moveAfter: "hold",
     situation: general().situation,
     recommended: true,
   };
-  const twoTurns = (): Tracker => apply(startTurn(apply(general(), mace), () => 0).tracker, mace);
+  const burst: ApplyChoice = { ...mace, action: { key: "act_ash_burst", name: "Ash Burst", abilityId: "act_ash_burst", targetIds: ["p1", "p2"] } };
+  const twoTurns = (): Tracker => apply(startTurn(apply(general(), mace), () => 0).tracker, burst);
 
-  it("sets the result on entry i only", () => {
-    const t = recordResult(twoTurns(), 0, "hit");
-    expect(t.log[0]?.result).toBe("hit");
-    expect(t.log[1]?.result).toBeUndefined();
+  describe("recordRoll", () => {
+    it("sets one roll of one entry, and leaves the others alone", () => {
+      const t = recordRoll(twoTurns(), 1, 1, true);
+      expect(t.log[1]?.rolls.map((r) => r.landed)).toEqual([undefined, true]);
+      expect(t.log[0]?.rolls[0]).not.toHaveProperty("landed");
+    });
+
+    it("records a miss or a save as false, and undefined clears it", () => {
+      const missed = recordRoll(twoTurns(), 0, 0, false);
+      expect(missed.log[0]?.rolls[0]?.landed).toBe(false);
+      expect(recordRoll(missed, 0, 0, undefined).log[0]?.rolls[0]).not.toHaveProperty("landed");
+    });
+
+    it("does not change the tracker it was given", () => {
+      const before = twoTurns();
+      recordRoll(before, 1, 0, true);
+      expect(before.log[1]?.rolls[0]).not.toHaveProperty("landed");
+    });
+
+    it.each([
+      [-1, 0, /log entry -1/],
+      [2, 0, /log entry 2/],
+      [0, 1, /roll 1/],
+    ])("throws for an entry or roll that doesn't exist (entry %i, roll %i)", (i, r, message) => {
+      expect(() => recordRoll(twoTurns(), i, r, true)).toThrow(message);
+    });
   });
 
-  it("sets a note with the result, and an empty note removes it", () => {
-    const noted = recordResult(twoTurns(), 1, "downed", "dropped the cleric");
-    expect(noted.log[1]).toMatchObject({ result: "downed", note: "dropped the cleric" });
-    const cleared = recordResult(noted, 1, "downed", "");
-    expect(cleared.log[1]).not.toHaveProperty("note");
+  describe("recordPlayerResult", () => {
+    it("turns Downed and Effect on and off for one player, each on its own", () => {
+      const downed = recordPlayerResult(twoTurns(), 1, "p2", "downed", true);
+      const both = recordPlayerResult(downed, 1, "p2", "effect", true);
+      expect(both.log[1]).toMatchObject({ downed: ["p2"], effect: ["p2"] });
+      expect(recordPlayerResult(both, 1, "p2", "downed", false).log[1]).toMatchObject({ downed: [], effect: ["p2"] });
+    });
+
+    it("keeps players in the order the turn touched them, whatever order they're set in", () => {
+      const t = recordPlayerResult(recordPlayerResult(twoTurns(), 1, "p2", "downed", true), 1, "p1", "downed", true);
+      expect(t.log[1]?.downed).toEqual(["p1", "p2"]);
+    });
+
+    it("setting a toggle to what it already is changes nothing", () => {
+      const once = recordPlayerResult(twoTurns(), 1, "p1", "effect", true);
+      expect(recordPlayerResult(once, 1, "p1", "effect", true).log[1]?.effect).toEqual(["p1"]);
+      expect(recordPlayerResult(twoTurns(), 1, "p1", "effect", false).log[1]?.effect).toEqual([]);
+    });
+
+    it("throws for a player the turn didn't touch, or an entry that doesn't exist", () => {
+      expect(() => recordPlayerResult(twoTurns(), 0, "p2", "downed", true)).toThrow(/p2/);
+      expect(() => recordPlayerResult(twoTurns(), 5, "p1", "downed", true)).toThrow(/log entry 5/);
+    });
   });
 
-  it("leaving the note out keeps the current one", () => {
-    const t = recordResult(recordResult(twoTurns(), 0, "hit", "flanked"), 0, "miss");
-    expect(t.log[0]).toMatchObject({ result: "miss", note: "flanked" });
+  describe("recordNote", () => {
+    it("sets the note, and an empty note removes it", () => {
+      const noted = recordNote(twoTurns(), 1, "dropped the cleric");
+      expect(noted.log[1]?.note).toBe("dropped the cleric");
+      expect(recordNote(noted, 1, "").log[1]).not.toHaveProperty("note");
+    });
+
+    it("throws for a log entry that doesn't exist", () => {
+      expect(() => recordNote(twoTurns(), 2, "x")).toThrow(/log entry 2/);
+    });
   });
 
-  it("an undefined result clears it", () => {
-    const t = recordResult(recordResult(twoTurns(), 0, "miss"), 0, undefined);
-    expect(t.log[0]).not.toHaveProperty("result");
-  });
-
-  it("does not change the tracker it was given", () => {
-    const before = twoTurns();
-    recordResult(before, 0, "hit");
-    expect(before.log[0]?.result).toBeUndefined();
-  });
-
-  it.each([-1, 2])("throws for a log entry that doesn't exist (%i)", (i) => {
-    expect(() => recordResult(twoTurns(), i, "hit")).toThrow(new RegExp(`log entry ${i}`));
+  describe("touchedPlayers", () => {
+    it("lists each player the action and bonus action targeted, once, in order", () => {
+      const entry = apply(general(), {
+        ...burst,
+        action: { key: "act_ash_burst", name: "Ash Burst", abilityId: "act_ash_burst", targetIds: ["p2", "p1"] },
+        bonusAction: { key: "act_mace", name: "Mace", abilityId: "act_mace", targetIds: ["p1", "p3"] },
+      }).log[0];
+      if (!entry) throw new Error("no entry");
+      expect(touchedPlayers(entry)).toEqual(["p2", "p1", "p3"]);
+    });
   });
 });
 

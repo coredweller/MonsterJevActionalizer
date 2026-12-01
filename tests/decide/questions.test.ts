@@ -403,9 +403,12 @@ describe("buildJevState", () => {
     bonusTargetIds: [],
     moveAfter: "hold",
     recommended: true,
+    rolls: [{ name: "Mace", targetId: "p0", kind: "attack", landed: round % 2 === 0 }],
+    downed: [],
+    effect: ["p0"],
   });
 
-  it("includes only the last 3 log entries", () => {
+  it("includes only the last 3 log entries, with their rolls and player results", () => {
     const log = [1, 2, 3, 4, 5].map(entry);
     const b = build(extractedReviewed("AshenWarpriest"), warpriestParty, {}, log);
     const state = buildJevState(b.tracker, b.situation, b.options);

@@ -46,7 +46,8 @@ async function addAppliedTurn(page: Page) {
 test("encounter edits and turn results survive a reload", async ({ page }) => {
   await loadMonster(page, MAESTRO, "Maestro Drazzuk");
   await addAppliedTurn(page);
-  await expect(page.getByText("Discordant Strike → Ann")).toBeVisible();
+  // The Action line; the Rolls list below it names the same roll.
+  await expect(page.getByRole("region", { name: "Turn log" }).locator("dd").getByText("Discordant Strike → Ann")).toBeVisible();
 
   // Round 1's turn is applied, so the Battlefield panel disables Recommend and offers Start turn beside it.
   const battlefield = page.getByRole("region", { name: "Battlefield" });
@@ -64,7 +65,22 @@ test("encounter edits and turn results survive a reload", async ({ page }) => {
   await expect(page.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
   await page.getByLabel("HP", { exact: true }).fill("100");
   await page.getByRole("button", { name: "Level 3: use one" }).click();
-  await page.getByRole("button", { name: "Hit", exact: true }).click();
+  // Discordant Strike is a save, so Ann's roll is Failed / Saved; Downed and Effect are per player.
+  const turnLog = page.getByRole("region", { name: "Turn log" });
+  await turnLog.getByRole("group", { name: "Discordant Strike on Ann" }).getByRole("button", { name: "Failed" }).click();
+  const annAfter = turnLog.getByRole("group", { name: "Ann after the turn" });
+  await annAfter.getByRole("button", { name: "Effect", exact: true }).click();
+
+  // Downed and Effect explain themselves. A tap shows the tip without pressing the chip; Escape hides it.
+  await annAfter.getByRole("button", { name: "About Downed" }).click();
+  await expect(page.getByRole("tooltip")).toContainText("0 HP");
+  await expect(annAfter.getByRole("button", { name: "Downed", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await annAfter.getByRole("button", { name: "About Effect" }).hover();
+  await expect(page.getByRole("tooltip")).toContainText("condition");
+  await page.mouse.move(0, 0);
+
   await page.getByLabel("Note", { exact: true }).fill("Shield went up");
   // Saving runs in an effect after each edit; wait for the last one to land before reloading.
   await expect.poll(() => stored(page, STORAGE_KEY)).toContain("Shield went up");
@@ -74,7 +90,14 @@ test("encounter edits and turn results survive a reload", async ({ page }) => {
   await expect(page.getByText("Round 2", { exact: true })).toBeVisible();
   await expect(page.getByLabel("HP", { exact: true })).toHaveValue("100");
   await expect(page.getByText("2 / 3", { exact: true })).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Hit", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(turnLog.getByRole("button", { name: "Failed" })).toHaveAttribute("aria-pressed", "true");
+  await expect(turnLog.getByRole("button", { name: "Saved" })).toHaveAttribute("aria-pressed", "false");
+  await expect(turnLog.getByRole("button", { name: "Effect", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(turnLog.getByRole("button", { name: "Downed", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(async () => (await savedStore(page)).trackers[0]?.log[0]).toMatchObject({
+    rolls: [{ name: "Discordant Strike", targetId: "p1", kind: "save", landed: true }],
+    effect: ["p1"],
+  });
   await expect(page.getByLabel("Note", { exact: true })).toHaveValue("Shield went up");
 });
 
@@ -165,6 +188,13 @@ test("a Multiattack's attacks are assigned to players one by one, and the log na
   const turnLog = page.getByRole("region", { name: "Turn log" });
   const attackLines = turnLog.locator("dd ul li");
   await expect(attackLines).toHaveText(["Maestro's Blade→ Ann", "Maestro's Blade→ Bo"]);
+  // Each attack gets its own Hit / Miss.
+  const rolls = turnLog.getByRole("region", { name: "Rolls for round 1" });
+  await rolls.getByRole("group", { name: "Maestro's Blade on Bo" }).getByRole("button", { name: "Miss" }).click();
+  await expect(rolls.getByRole("group", { name: "Maestro's Blade on Ann" }).getByRole("button", { name: "Hit" })).toHaveAttribute("aria-pressed", "false");
+  await expect
+    .poll(async () => (await savedStore(page)).trackers[0]?.log.at(-1)?.rolls.map((r) => r.landed))
+    .toEqual([undefined, false]);
   await expect(turnLog.getByText("Overridden")).toBeVisible();
   await expect(turnLog.getByText("Hold, then hold")).toBeVisible();
   await expect

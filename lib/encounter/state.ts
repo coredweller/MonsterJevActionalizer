@@ -1,20 +1,23 @@
 /**
  * Encounter reducers. All pure: ids, timestamps and randomness are parameters.
  */
-import type { ReviewedMonster } from "../monster/types";
+import type { Ability, ReviewedMonster } from "../monster/types";
 import {
   type ApplyChoice,
+  type ChosenAction,
   type ChosenOption,
   type Condition,
   type EncounterState,
   type Player,
+  type PlayerResult,
   type PlayerTurn,
+  type RollKind,
   type Settings,
   type Situation,
   type Temperament,
   type Tracker,
   type TurnLogEntry,
-  type TurnResult,
+  type TurnRoll,
   ZONE_DEFAULT_FT,
   type Zone,
 } from "./types";
@@ -250,8 +253,7 @@ function spend(state: EncounterState, reviewed: ReviewedMonster, chosen: ChosenO
     if (chosen.slotLevel !== undefined) throw new Error(`apply: slot level given for basic action "${chosen.name}"`);
     return state;
   }
-  const ability = reviewed.abilities.find((a) => a.id === chosen.abilityId);
-  if (!ability) throw new Error(`apply: the monster has no ability "${chosen.abilityId}"`);
+  const ability = abilityOf(reviewed, chosen.abilityId);
   const { uses } = ability;
   if (uses.kind !== "slot" && chosen.slotLevel !== undefined) {
     throw new Error(`apply: slot level given for "${ability.name}", which doesn't use spell slots`);
@@ -300,6 +302,36 @@ function withoutUndo(tracker: Tracker): Tracker {
   return rest;
 }
 
+/** An attack roll when the ability has one (a rider save is part of the hit), else its save, else no roll. */
+function rollKind(ability: Ability): RollKind | undefined {
+  if (ability.attack) return "attack";
+  if (ability.save) return "save";
+  return undefined;
+}
+
+function abilityOf(reviewed: ReviewedMonster, abilityId: string): Ability {
+  const ability = reviewed.abilities.find((a) => a.id === abilityId);
+  if (!ability) throw new Error(`apply: the monster has no ability "${abilityId}"`);
+  return ability;
+}
+
+/**
+ * The rolls one chosen action or bonus action makes: one per Multiattack attack that has a target,
+ * else one per target. An ability with no attack roll or save, or a basic action, makes none.
+ */
+function rollsFor(reviewed: ReviewedMonster, chosen: ChosenAction | null): TurnRoll[] {
+  if (chosen === null || chosen.abilityId === null) return [];
+  if (chosen.attackTargets !== undefined) {
+    return chosen.attackTargets.flatMap(({ abilityId, name, targetId }) => {
+      const kind = rollKind(abilityOf(reviewed, abilityId));
+      return kind === undefined || targetId === null ? [] : [{ name, targetId, kind }];
+    });
+  }
+  const ability = abilityOf(reviewed, chosen.abilityId);
+  const kind = rollKind(ability);
+  return kind === undefined ? [] : chosen.targetIds.map((targetId) => ({ name: ability.name, targetId, kind }));
+}
+
 /**
  * Applies what the DM actually chose (never the recommendation): spends resources, updates
  * concentration, pushes a turn-log entry for the current round and carries the situation forward.
@@ -323,6 +355,9 @@ export function apply(tracker: Tracker, choice: ApplyChoice): Tracker {
     bonusTargetIds: bonusAction?.targetIds ?? [],
     moveAfter: choice.moveAfter,
     recommended: choice.recommended,
+    rolls: [...rollsFor(tracker.reviewed, action), ...rollsFor(tracker.reviewed, bonusAction)],
+    downed: [],
+    effect: [],
   };
   if (action?.attackTargets !== undefined) entry.attackTargets = action.attackTargets;
   if (action?.clusterId !== undefined) entry.clusterId = action.clusterId;
@@ -383,22 +418,53 @@ export function startTurn(tracker: Tracker, rng: () => number): { tracker: Track
   return { tracker: next, rolls };
 }
 
-/**
- * Sets the result of log entry `i`; `undefined` clears it. A note replaces the entry's note, an
- * empty one removes it, and leaving it out keeps the current one.
- */
-export function recordResult(tracker: Tracker, i: number, result: TurnResult | undefined, note?: string): Tracker {
+/** Each player the turn's action and bonus action targeted, once, in the order they were targeted. */
+export function touchedPlayers(entry: TurnLogEntry): string[] {
+  return [...new Set([...entry.targetIds, ...entry.bonusTargetIds])];
+}
+
+/** Tracker with log entry `i` replaced by `update(entry)`; throws when there is no entry `i`. */
+function updateEntry(tracker: Tracker, i: number, caller: string, update: (entry: TurnLogEntry) => TurnLogEntry): Tracker {
   const entry = tracker.log[i];
-  if (entry === undefined) throw new Error(`recordResult: there is no log entry ${i}`);
-  // A fresh copy, so deleting optional fields doesn't touch the stored entry.
-  const next: TurnLogEntry = { ...entry };
-  delete next.result;
-  if (result !== undefined) next.result = result;
-  if (note !== undefined) {
-    delete next.note;
-    if (note !== "") next.note = note;
-  }
+  if (entry === undefined) throw new Error(`${caller}: there is no log entry ${i}`);
+  const next = update(entry);
   return { ...tracker, log: tracker.log.map((e, j) => (j === i ? next : e)) };
+}
+
+/** Records roll `r` of log entry `i`: true = Hit or Failed save, false = Miss or Saved, undefined clears it. */
+export function recordRoll(tracker: Tracker, i: number, r: number, landed: boolean | undefined): Tracker {
+  return updateEntry(tracker, i, "recordRoll", (entry) => {
+    if (entry.rolls[r] === undefined) throw new Error(`recordRoll: log entry ${i} has no roll ${r}`);
+    const rolls = entry.rolls.map((roll, k) => {
+      if (k !== r) return roll;
+      const { landed: _cleared, ...rest } = roll;
+      return landed === undefined ? rest : { ...rest, landed };
+    });
+    return { ...entry, rolls };
+  });
+}
+
+/**
+ * Turns Downed or Effect on or off for one player the turn touched. The list stays in
+ * `touchedPlayers` order. Throws for a player the turn didn't touch.
+ */
+export function recordPlayerResult(tracker: Tracker, i: number, playerId: string, result: PlayerResult, on: boolean): Tracker {
+  return updateEntry(tracker, i, "recordPlayerResult", (entry) => {
+    const touched = touchedPlayers(entry);
+    if (!touched.includes(playerId)) throw new Error(`recordPlayerResult: log entry ${i} didn't touch player "${playerId}"`);
+    const current = new Set(entry[result]);
+    if (on) current.add(playerId);
+    else current.delete(playerId);
+    return { ...entry, [result]: touched.filter((id) => current.has(id)) };
+  });
+}
+
+/** Sets log entry `i`'s note; an empty note removes it. */
+export function recordNote(tracker: Tracker, i: number, note: string): Tracker {
+  return updateEntry(tracker, i, "recordNote", (entry) => {
+    const { note: _replaced, ...rest } = entry;
+    return note === "" ? rest : { ...rest, note };
+  });
 }
 
 // Manual DM edits. Counters are clamped to [0, max]; a slot level or ability the monster doesn't

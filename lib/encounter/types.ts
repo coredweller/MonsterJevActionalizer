@@ -96,9 +96,6 @@ export type Situation = z.infer<typeof SituationSchema>;
 export const MovementSchema = z.enum(["hold", "closeIn", "reachOther", "retreat", "takeCover", "flyUp"]);
 export type Movement = z.infer<typeof MovementSchema>;
 
-export const TurnResultSchema = z.enum(["hit", "miss", "downed", "effect"]);
-export type TurnResult = z.infer<typeof TurnResultSchema>;
-
 export const SlotLevelSchema = z.number().int().min(1).max(9);
 
 /** One attack of a Multiattack and the player it targeted; `targetId` null = left without a target. */
@@ -108,6 +105,24 @@ export const AttackTargetSchema = z.object({
   targetId: z.string().nullable(),
 });
 export type AttackTarget = z.infer<typeof AttackTargetSchema>;
+
+/** An attack roll (Hit / Miss) or a saving throw the target makes (Failed / Saved). */
+export const RollKindSchema = z.enum(["attack", "save"]);
+export type RollKind = z.infer<typeof RollKindSchema>;
+
+/** One roll a turn made against one player: a Multiattack attack, or one target of an action or bonus action. */
+export const TurnRollSchema = z.object({
+  name: z.string(),
+  targetId: z.string(),
+  kind: RollKindSchema,
+  /** true = Hit or Failed save, false = Miss or Saved; absent until the DM records it. */
+  landed: z.boolean().optional(),
+});
+export type TurnRoll = z.infer<typeof TurnRollSchema>;
+
+/** The per-player results a DM records after a turn. */
+export const PlayerResultSchema = z.enum(["downed", "effect"]);
+export type PlayerResult = z.infer<typeof PlayerResultSchema>;
 
 export const TurnLogEntrySchema = z.object({
   round: z.number().int().min(1),
@@ -128,7 +143,11 @@ export const TurnLogEntrySchema = z.object({
   /** Slot spent by the bonus action (a leveled bonus-action spell). */
   bonusSlotLevel: SlotLevelSchema.optional(),
   moveAfter: MovementSchema,
-  result: TurnResultSchema.optional(),
+  /** The action's rolls, then the bonus action's. Older saves have none. */
+  rolls: z.array(TurnRollSchema).default([]),
+  /** Players the turn touched (`touchedPlayers`) that went down, and that an effect landed on. */
+  downed: z.array(z.string()).default([]),
+  effect: z.array(z.string()).default([]),
   note: z.string().optional(),
   recommended: z.boolean(),
 });

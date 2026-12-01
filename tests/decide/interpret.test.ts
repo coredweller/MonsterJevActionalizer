@@ -233,10 +233,10 @@ describe("interpret: consistency rules (derived fixtures)", () => {
     expect(rec.action).toEqual({
       key: "spell_fear",
       clusterId: "cluster_1",
-      clusterBy: { by: "jev", question: "cluster__2", p: 0.91 },
+      clusterBy: { by: "jev", question: "cluster__2", p: 0.93 },
       targetIds: ["lio", "sefa"],
       slotLevel: 3,
-      slotLevelBy: { by: "jev", question: "slot_level__3", p: 1 },
+      slotLevelBy: { by: "jev", question: "slot_level__3", p: 0.98 },
     });
     expect(rec.warnings).toEqual(["Casting Fear ends concentration on Suggestion."]);
     expect(rules(rec)).toContain("concentration");
@@ -276,7 +276,7 @@ describe("interpret: consistency rules (derived fixtures)", () => {
       targetIds: ["sefa"],
       targetBy: { by: "code" },
       slotLevel: 1,
-      slotLevelBy: { by: "jev", question: "slot_level__1", p: 0.99 },
+      slotLevelBy: { by: "jev", question: "slot_level__1", p: 0.96 },
     });
     expect(rules(rec)).toContain("code-pick");
     expect(rec.warnings).toEqual([]);

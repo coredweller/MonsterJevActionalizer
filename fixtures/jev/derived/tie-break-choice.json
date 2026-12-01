@@ -643,6 +643,15 @@
           "bonusActionName": "None",
           "bonusTargetIds": [],
           "moveAfter": "hold",
+          "rolls": [
+            {
+              "name": "Suggestion",
+              "targetId": "brakka",
+              "kind": "save"
+            }
+          ],
+          "downed": [],
+          "effect": [],
           "recommended": true
         }
       ]
@@ -844,32 +853,32 @@
     "model": "jev-latest"
   },
   "response": {
-    "model": "jev-1.13.0",
+    "model": "jev-1.14.0",
     "answers": {
       "tactic": {
         "type": "choice",
         "choice": "control",
         "probabilities": {
-          "aggressive": 0.09,
-          "focus_weakest": 0.15,
-          "focus_threat": 0.07,
-          "control": 0.69,
-          "defensive": 0,
+          "aggressive": 0.22,
+          "focus_weakest": 0.22,
+          "focus_threat": 0.14,
+          "control": 0.4,
+          "defensive": 0.02,
           "flee": 0
         },
-        "confidence": 0.63
+        "confidence": 0.28
       },
       "move_before": {
         "type": "choice",
         "choice": "hold",
         "probabilities": {
-          "hold": 0.97,
-          "closeIn": 0.01,
-          "reachOther": 0.02,
-          "retreat": 0,
+          "hold": 0.9,
+          "closeIn": 0.04,
+          "reachOther": 0.05,
+          "retreat": 0.01,
           "takeCover": 0
         },
-        "confidence": 0.96
+        "confidence": 0.87
       },
       "action": {
         "type": "choice",
@@ -896,16 +905,16 @@
           "hide": 0,
           "help": 0
         },
-        "confidence": 0.29
+        "confidence": 0.48
       },
       "bonus_action": {
         "type": "choice",
-        "choice": "none",
+        "choice": "bon_unsettling_words",
         "probabilities": {
-          "bon_unsettling_words": 0.46,
-          "none": 0.54
+          "bon_unsettling_words": 0.52,
+          "none": 0.48
         },
-        "confidence": 0.08
+        "confidence": 0.04
       },
       "move_after": {
         "type": "choice",
@@ -917,25 +926,25 @@
           "retreat": 0,
           "takeCover": 0
         },
-        "confidence": 0.96
+        "confidence": 0.84
       },
       "target__0": {
         "type": "choice",
         "choice": "player__0",
         "probabilities": {
-          "player__0": 0.85,
-          "player__1": 0.07,
-          "player__2": 0.08
+          "player__0": 0.87,
+          "player__1": 0.04,
+          "player__2": 0.09
         },
-        "confidence": 0.77
+        "confidence": 0.8
       },
       "target__1": {
         "type": "choice",
         "choice": "player__0",
         "probabilities": {
           "player__0": 0.9,
-          "player__1": 0.03,
-          "player__2": 0.07
+          "player__1": 0.04,
+          "player__2": 0.06
         },
         "confidence": 0.85
       },
@@ -943,30 +952,30 @@
         "type": "choice",
         "choice": "player__1",
         "probabilities": {
-          "player__0": 0.14,
-          "player__1": 0.49,
-          "player__2": 0.37
+          "player__0": 0.11,
+          "player__1": 0.5,
+          "player__2": 0.39
         },
-        "confidence": 0.23
+        "confidence": 0.25
       },
       "target__3": {
         "type": "choice",
         "choice": "player__2",
         "probabilities": {
-          "player__0": 0.3,
-          "player__1": 0.22,
-          "player__2": 0.48
+          "player__0": 0.21,
+          "player__1": 0.34,
+          "player__2": 0.45
         },
-        "confidence": 0.22
+        "confidence": 0.18
       },
       "cluster__0": {
         "type": "choice",
         "choice": "cluster__1",
         "probabilities": {
-          "cluster__0": 0.03,
-          "cluster__1": 0.97
+          "cluster__0": 0.02,
+          "cluster__1": 0.98
         },
-        "confidence": 0.94
+        "confidence": 0.96
       },
       "cluster__1": {
         "type": "choice",
@@ -981,54 +990,54 @@
         "type": "choice",
         "choice": "cluster__1",
         "probabilities": {
-          "cluster__0": 0.09,
-          "cluster__1": 0.91
+          "cluster__0": 0.07,
+          "cluster__1": 0.93
         },
-        "confidence": 0.82
+        "confidence": 0.86
       },
       "slot_level__0": {
         "type": "choice",
         "choice": "level__2",
         "probabilities": {
-          "level__2": 0.99,
-          "level__3": 0.01,
-          "level__4": 0,
-          "level__5": 0
+          "level__2": 0.92,
+          "level__3": 0.04,
+          "level__4": 0.02,
+          "level__5": 0.02
         },
-        "confidence": 0.99
+        "confidence": 0.89
       },
       "slot_level__1": {
         "type": "choice",
         "choice": "level__1",
         "probabilities": {
-          "level__1": 0.99,
-          "level__2": 0.01,
-          "level__3": 0,
+          "level__1": 0.96,
+          "level__2": 0.02,
+          "level__3": 0.01,
           "level__4": 0,
-          "level__5": 0
+          "level__5": 0.01
         },
-        "confidence": 0.99
+        "confidence": 0.95
       },
       "slot_level__2": {
         "type": "choice",
         "choice": "level__2",
         "probabilities": {
-          "level__2": 0.99,
-          "level__3": 0.01,
-          "level__4": 0,
-          "level__5": 0
+          "level__2": 0.92,
+          "level__3": 0.06,
+          "level__4": 0.01,
+          "level__5": 0.01
         },
-        "confidence": 0.99
+        "confidence": 0.89
       },
       "slot_level__3": {
         "type": "choice",
         "choice": "level__3",
         "probabilities": {
-          "level__3": 1,
-          "level__4": 0,
-          "level__5": 0
+          "level__3": 0.98,
+          "level__4": 0.01,
+          "level__5": 0.01
         },
-        "confidence": 1
+        "confidence": 0.97
       },
       "multiattack_fallback": {
         "type": "noul",
@@ -1040,12 +1049,12 @@
       },
       "spend_resource": {
         "type": "noul",
-        "noul": 0.66
+        "noul": 0.73
       }
     },
     "usage": {
-      "input_tokens": 7883,
-      "output_tokens": 1010
+      "input_tokens": 7937,
+      "output_tokens": 1014
     }
   }
 }

@@ -13,6 +13,28 @@ describe("storage", () => {
     if (result.ok) expect(result.store).toEqual(store);
   });
 
+  it("loads an older save's log entry, dropping its turn-level result and starting it with no rolls", () => {
+    const oldEntry = {
+      round: 1,
+      moveBefore: "hold",
+      actionId: "act_sting",
+      actionName: "Sting",
+      targetIds: ["p1"],
+      bonusActionId: null,
+      bonusActionName: "None",
+      moveAfter: "hold",
+      result: "downed",
+      note: "dropped Ann",
+      recommended: true,
+    };
+    const result = parse(JSON.stringify({ version: 1, selectedId: "t1", trackers: [{ ...tracker, log: [oldEntry] }] }));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const entry = result.store.trackers[0]?.log[0];
+    expect(entry).not.toHaveProperty("result");
+    expect(entry).toMatchObject({ actionName: "Sting", note: "dropped Ann", rolls: [], downed: [], effect: [] });
+  });
+
   it("returns the empty default for a missing value", () => {
     expect(parse(null)).toEqual({ ok: true, store: EMPTY_STORE });
   });

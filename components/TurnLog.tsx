@@ -1,11 +1,33 @@
 "use client";
 
 import { MOVEMENT_LABELS, movementLabel } from "@/lib/decide/explain";
-import { canUndo, recordResult, undoLastTurn } from "@/lib/encounter/state";
-import { TurnResultSchema, type AttackTarget, type Player, type TurnLogEntry, type TurnResult, type Tracker } from "@/lib/encounter/types";
-import { Badge, Button, Panel, ToggleChip, inputClass, labelClass } from "./ui";
+import { canUndo, recordNote, recordPlayerResult, recordRoll, touchedPlayers, undoLastTurn } from "@/lib/encounter/state";
+import {
+  PlayerResultSchema,
+  type AttackTarget,
+  type Player,
+  type PlayerResult,
+  type RollKind,
+  type Tracker,
+  type TurnLogEntry,
+} from "@/lib/encounter/types";
+import { Badge, Button, InfoTip, Panel, ToggleChip, inputClass, labelClass } from "./ui";
 
-const RESULT_LABEL: Record<TurnResult, string> = { hit: "Hit", miss: "Miss", downed: "Downed", effect: "Effect" };
+/** The two sides of a roll's switch: the roll landed (Hit, Failed save) or didn't (Miss, Saved). */
+const ROLL_LABELS: Record<RollKind, { landed: string; missed: string }> = {
+  attack: { landed: "Hit", missed: "Miss" },
+  save: { landed: "Failed", missed: "Saved" },
+};
+
+const PLAYER_RESULT_LABEL: Record<PlayerResult, string> = { downed: "Downed", effect: "Effect" };
+
+// What each per-player result means. Both only record what happened; neither changes the player's row.
+const PLAYER_RESULT_TIP: Record<PlayerResult, string> = {
+  downed:
+    "This turn dropped the player to 0 HP. It's kept in the log, and the advisor sees it on the next turns. It doesn't change their HP under Players this turn, so set that to Down yourself.",
+  effect:
+    "Something besides damage stuck to the player this turn, like a condition, a spell's effect or a rider such as poisoned or deafened. Say which in the note.",
+};
 
 /** A target's name; a player since removed from the roster stays in the log as "removed player". */
 function targetName(id: string, roster: readonly Player[]): string {
@@ -50,9 +72,10 @@ function describePart(name: string, targetIds: readonly string[], slotLevel: num
 }
 
 /**
- * The tracker's turn log, newest first. Controlled: picking a result or typing a note emits the
- * whole new tracker through `recordResult`, which the caller saves. Pressing the picked result
- * again clears it. The newest entry offers Undo until Start turn is pressed (`canUndo`).
+ * The tracker's turn log, newest first. Controlled: each roll's switch, each player's Downed and
+ * Effect, and the note emit the whole new tracker (`recordRoll`, `recordPlayerResult`,
+ * `recordNote`), which the caller saves. Pressing a roll's picked side again clears it. The newest
+ * entry offers Undo until Start turn is pressed (`canUndo`).
  */
 export function TurnLog({ tracker, onChange }: { tracker: Tracker; onChange: (tracker: Tracker) => void }) {
   const { log, roster } = tracker;
@@ -71,7 +94,9 @@ export function TurnLog({ tracker, onChange }: { tracker: Tracker; onChange: (tr
               <Entry
                 entry={entry}
                 roster={roster}
-                onRecord={(result, note) => onChange(recordResult(tracker, i, result, note))}
+                onRoll={(r, landed) => onChange(recordRoll(tracker, i, r, landed))}
+                onPlayerResult={(playerId, result, on) => onChange(recordPlayerResult(tracker, i, playerId, result, on))}
+                onNote={(note) => onChange(recordNote(tracker, i, note))}
                 onUndo={undoable && i === log.length - 1 ? () => onChange(undoLastTurn(tracker)) : undefined}
               />
             </li>
@@ -85,12 +110,17 @@ export function TurnLog({ tracker, onChange }: { tracker: Tracker; onChange: (tr
 function Entry({
   entry,
   roster,
-  onRecord,
+  onRoll,
+  onPlayerResult,
+  onNote,
   onUndo,
 }: {
   entry: TurnLogEntry;
   roster: readonly Player[];
-  onRecord: (result: TurnResult | undefined, note?: string) => void;
+  /** `landed` undefined clears roll `r`. */
+  onRoll: (r: number, landed: boolean | undefined) => void;
+  onPlayerResult: (playerId: string, result: PlayerResult, on: boolean) => void;
+  onNote: (note: string) => void;
   /** Present only on the newest entry while it can still be undone. */
   onUndo: (() => void) | undefined;
 }) {
@@ -102,6 +132,7 @@ function Entry({
     ) : (
       describePart(entry.actionName, entry.targetIds, entry.slotLevel, entry.clusterId !== undefined, roster)
     );
+  const touched = touchedPlayers(entry);
 
   return (
     <article className="rounded-md border border-(--accent-line) p-3 text-sm">
@@ -131,16 +162,65 @@ function Entry({
         </dd>
       </dl>
 
-      <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label={`Result for round ${entry.round}`}>
-        {TurnResultSchema.options.map((r) => (
-          <ToggleChip key={r} pressed={entry.result === r} onToggle={(on) => onRecord(on ? r : undefined)}>
-            {RESULT_LABEL[r]}
-          </ToggleChip>
-        ))}
-      </div>
+      {entry.rolls.length > 0 && (
+        <section className="mt-2" aria-label={`Rolls for round ${entry.round}`}>
+          <h4 className="text-xs font-semibold text-stone-600">Rolls</h4>
+          <ul className="mt-1 grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1">
+            {entry.rolls.map((roll, r) => {
+              const labels = ROLL_LABELS[roll.kind];
+              const target = targetName(roll.targetId, roster);
+              return (
+                <li key={r} className="contents">
+                  <span className="whitespace-nowrap">
+                    {roll.name} → {target}
+                  </span>
+                  <span className="flex gap-1" role="group" aria-label={`${roll.name} on ${target}`}>
+                    <ToggleChip pressed={roll.landed === true} onToggle={(on) => onRoll(r, on ? true : undefined)}>
+                      {labels.landed}
+                    </ToggleChip>
+                    <ToggleChip pressed={roll.landed === false} onToggle={(on) => onRoll(r, on ? false : undefined)}>
+                      {labels.missed}
+                    </ToggleChip>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+      {touched.length > 0 && (
+        // Relative, so each chip's tip opens full width under the list (InfoTip).
+        <section className="relative mt-2" aria-label={`Players after round ${entry.round}`}>
+          <h4 className="text-xs font-semibold text-stone-600">After the turn</h4>
+          <ul className="mt-1 grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1">
+            {touched.map((playerId) => {
+              const player = targetName(playerId, roster);
+              return (
+                <li key={playerId} className="contents">
+                  <span>{player}</span>
+                  <span className="flex gap-1" role="group" aria-label={`${player} after the turn`}>
+                    {PlayerResultSchema.options.map((result) => (
+                      // As on the Battlefield's terrain chips: the tip overlaps the chip's right edge and is a
+                      // sibling, not inside the chip, so tapping it doesn't press the chip.
+                      <span key={result} className="flex items-center">
+                        <ToggleChip className="pr-8" pressed={entry[result].includes(playerId)} onToggle={(on) => onPlayerResult(playerId, result, on)}>
+                          {PLAYER_RESULT_LABEL[result]}
+                        </ToggleChip>
+                        <span className="-ml-7 flex">
+                          <InfoTip label={PLAYER_RESULT_LABEL[result]}>{PLAYER_RESULT_TIP[result]}</InfoTip>
+                        </span>
+                      </span>
+                    ))}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
       <label className={`${labelClass} mt-2`}>
         Note
-        <input className={inputClass} value={entry.note ?? ""} placeholder="Optional" onChange={(e) => onRecord(entry.result, e.target.value)} />
+        <input className={inputClass} value={entry.note ?? ""} placeholder="Optional" onChange={(e) => onNote(e.target.value)} />
       </label>
     </article>
   );

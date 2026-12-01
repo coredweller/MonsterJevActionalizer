@@ -9,18 +9,21 @@ const NOW = "2026-10-03T12:00:00.000Z";
 const spell = (id: string, name: string, level: number, extra: Partial<Ability> = {}) =>
   ability({ id, name, source: "Spellcasting", uses: { kind: "slot", level }, spellLevel: level, known: true, ...extra });
 
+const MELEE = { kind: "melee", bonus: 5, reach: 5 } as const;
+
 const reviewed = handReviewed(
   "AshenWarpriest",
   [
-    ability({ id: "act_mace", name: "Mace" }),
+    ability({ id: "act_mace", name: "Mace", attack: MELEE }),
     ability({ id: "act_multiattack", name: "Multiattack", multiattack: [{ abilityId: "act_mace", count: 3 }] }),
-    ability({ id: "act_ash_burst", name: "Ash Burst", uses: { kind: "recharge", min: 5 }, singleTarget: false }),
+    ability({ id: "act_ash_burst", name: "Ash Burst", uses: { kind: "recharge", min: 5 }, singleTarget: false, save: { ability: "Dexterity", dc: 13 } }),
     ability({ id: "act_cinder_ward", name: "Cinder Ward", uses: { kind: "per-day", max: 2 } }),
+    ability({ id: "act_venom_bite", name: "Venom Bite", attack: MELEE, save: { ability: "Constitution", dc: 12 } }),
     ability({ id: "trt_ash_step", name: "Ash Step", source: "SpecialTraits", category: "bonus", singleTarget: false }),
     spell("spl_guiding_bolt", "Guiding Bolt", 1),
-    spell("spl_hold_person", "Hold Person", 2, { concentration: true }),
+    spell("spl_hold_person", "Hold Person", 2, { concentration: true, save: { ability: "Wisdom", dc: 14 } }),
     spell("spl_spirit_guardians", "Spirit Guardians", 3, { concentration: true, singleTarget: false }),
-    spell("spl_spiritual_weapon", "Spiritual Weapon", 2, { category: "bonus" }),
+    spell("spl_spiritual_weapon", "Spiritual Weapon", 2, { category: "bonus", attack: { kind: "melee", bonus: 6, reach: 5 } }),
     spell("spl_shield_of_faith", "Shield of Faith", 1, { category: "bonus", concentration: true, singleTarget: false }),
   ],
   { spellcasting: { slots: { "1": 4, "2": 3, "3": 2 }, spells: [] }, hpMax: 60 },
@@ -182,6 +185,9 @@ describe("apply: turn log and situation", () => {
       bonusTargetIds: [],
       moveAfter: "retreat",
       recommended: true,
+      rolls: [{ name: "Mace", targetId: "p1", kind: "attack" }],
+      downed: [],
+      effect: [],
     });
     expect(t.state.round).toBe(3);
   });
@@ -222,6 +228,63 @@ describe("apply: turn log and situation", () => {
     const snapshot = structuredClone(start);
     apply(start, choice({ action: holdPersonAt(3) }));
     expect(start).toEqual(snapshot);
+  });
+});
+
+describe("apply: one roll line per roll the turn made", () => {
+  const rollsOf = (over: Partial<ApplyChoice>) => apply(fresh(), choice(over)).log[0]?.rolls;
+
+  it("a Multiattack gets one attack roll per attack with a target, in attack order", () => {
+    const attackTargets = [
+      { abilityId: "act_mace", name: "Mace", targetId: "p1" },
+      { abilityId: "act_mace", name: "Mace", targetId: "p1" },
+      { abilityId: "act_mace", name: "Mace", targetId: null },
+      { abilityId: "act_venom_bite", name: "Bite", targetId: "p2" },
+    ];
+    const action = { key: "act_multiattack", name: "Multiattack", abilityId: "act_multiattack", targetIds: ["p1", "p2"], attackTargets };
+    expect(rollsOf({ action })).toEqual([
+      { name: "Mace", targetId: "p1", kind: "attack" },
+      { name: "Mace", targetId: "p1", kind: "attack" },
+      { name: "Bite", targetId: "p2", kind: "attack" },
+    ]);
+  });
+
+  it("an area save gets one save line per player caught", () => {
+    const action = { key: "act_ash_burst", name: "Ash Burst", abilityId: "act_ash_burst", targetIds: ["p1", "p2", "p3"], clusterId: "c1" };
+    expect(rollsOf({ action })).toEqual([
+      { name: "Ash Burst", targetId: "p1", kind: "save" },
+      { name: "Ash Burst", targetId: "p2", kind: "save" },
+      { name: "Ash Burst", targetId: "p3", kind: "save" },
+    ]);
+  });
+
+  it("an attack with a rider save is an attack roll", () => {
+    const action = { key: "act_venom_bite", name: "Venom Bite", abilityId: "act_venom_bite", targetIds: ["p1"] };
+    expect(rollsOf({ action })).toEqual([{ name: "Venom Bite", targetId: "p1", kind: "attack" }]);
+  });
+
+  it("the bonus action's rolls follow the action's", () => {
+    const bonusAction = { key: "spl_spiritual_weapon", name: "Spiritual Weapon", abilityId: "spl_spiritual_weapon", targetIds: ["p2"], slotLevel: 2 };
+    expect(rollsOf({ action: holdPersonAt(2), bonusAction })).toEqual([
+      { name: "Hold Person", targetId: "p1", kind: "save" },
+      { name: "Spiritual Weapon", targetId: "p2", kind: "attack" },
+    ]);
+  });
+
+  it("an ability with no attack roll or save, a basic action and no action make no rolls", () => {
+    expect(rollsOf({ action: { key: "act_cinder_ward", name: "Cinder Ward", abilityId: "act_cinder_ward", targetIds: ["p1"] } })).toEqual([]);
+    expect(rollsOf({ action: { key: "dash", name: "Dash", abilityId: null, targetIds: [] } })).toEqual([]);
+    expect(rollsOf({ action: null })).toEqual([]);
+  });
+
+  it("starts with no players downed or affected", () => {
+    expect(apply(fresh(), choice()).log[0]).toMatchObject({ downed: [], effect: [] });
+  });
+
+  it("throws on a Multiattack attack the monster doesn't have", () => {
+    const attackTargets = [{ abilityId: "act_nope", name: "Nope", targetId: "p1" }];
+    const action = { key: "act_multiattack", name: "Multiattack", abilityId: "act_multiattack", targetIds: ["p1"], attackTargets };
+    expect(() => apply(fresh(), choice({ action }))).toThrow(/act_nope/);
   });
 });
 
