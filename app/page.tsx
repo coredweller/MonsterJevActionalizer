@@ -90,6 +90,8 @@ export default function Home() {
   const [flow, setFlow] = useState<LoadFlow | null>(null);
   // The tracker drawer below the xl breakpoint; from xl up the sidebar is always shown.
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // From xl up the DM can hide the sidebar column, so the monster, players and battlefield get its width.
+  const [sidebarHidden, setSidebarHidden] = useState(false);
   const sidebarId = useId();
   const [decision, setDecision] = useState<Decision | null>(null);
   // Only the latest Recommend press may set the decision; an older answer that arrives late is dropped.
@@ -207,11 +209,13 @@ export default function Home() {
         On md the monster spans both rows on the left and the players and battlefield columns stack on the
         right; the second row takes the leftover height, so the battlefield sits right under the players.
       */}
-      <div className="grid flex-1 grid-cols-1 gap-4 p-4 md:grid-cols-2 md:grid-rows-[auto_1fr] xl:grid-cols-[14rem_1fr_1fr_1fr] xl:grid-rows-none">
+      <div className={`relative grid flex-1 grid-cols-1 gap-4 p-4 md:grid-cols-2 md:grid-rows-[auto_1fr] xl:grid-rows-none ${sidebarHidden ? "xl:grid-cols-3" : "xl:grid-cols-[14rem_1fr_1fr_1fr]"}`}>
         <TrackerSidebar
           id={sidebarId}
           open={drawerOpen}
           onClose={() => setDrawerOpen(false)}
+          hidden={sidebarHidden}
+          onToggleHidden={() => setSidebarHidden((isHidden) => !isHidden)}
           loaded={loaded}
           trackers={trackers}
           selectedId={flow ? null : (selected?.id ?? null)}

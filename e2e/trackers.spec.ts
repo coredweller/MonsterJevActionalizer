@@ -262,3 +262,55 @@ test("at desktop width the sidebar is a column and the drawer button is hidden",
   await expect(page.getByRole("button", { name: "Trackers", exact: true })).toBeHidden();
   await expect(row(page, "Maestro Drazzuk")).toBeVisible();
 });
+
+test("at desktop width a tab on the sidebar's edge hides it, giving its column to the content", async ({ page }) => {
+  await loadMonster(page, MAESTRO, "Maestro Drazzuk");
+  const statblock = page.getByRole("heading", { name: "Maestro Drazzuk", exact: true });
+  const [before, sideBox, hideBox] = await Promise.all([
+    statblock.boundingBox(),
+    sidebar(page).boundingBox(),
+    page.getByRole("button", { name: "Hide trackers" }).boundingBox(),
+  ]);
+  if (!before || !sideBox || !hideBox) throw new Error("collapse: an element has no box");
+  // The tab sits in the gap between the sidebar and the monster column, level with the Trackers panel's top.
+  expect(hideBox.x).toBeGreaterThanOrEqual(sideBox.x + sideBox.width);
+  expect(hideBox.x + hideBox.width).toBeLessThanOrEqual(before.x);
+  expect(Math.abs(hideBox.y - sideBox.y)).toBeLessThan(2);
+
+  await page.getByRole("button", { name: "Hide trackers" }).click();
+  await expect(sidebar(page)).toBeHidden();
+  const [after, showBox] = await Promise.all([statblock.boundingBox(), page.getByRole("button", { name: "Show trackers" }).boundingBox()]);
+  if (!after || !showBox) throw new Error("collapse: an element has no box");
+  expect(after.x).toBeLessThan(before.x);
+  // Hidden, the tab stays at the page's left edge, at the same height.
+  expect(showBox.x + showBox.width).toBeLessThanOrEqual(after.x);
+  expect(Math.abs(showBox.y - hideBox.y)).toBeLessThan(2);
+
+  await page.getByRole("button", { name: "Show trackers" }).click();
+  await expect(row(page, "Maestro Drazzuk")).toBeVisible();
+});
+
+/** The list shows its first five items in full and scrolls to the rest. */
+async function expectFiveThenScroll(list: ReturnType<Page["getByRole"]>) {
+  const items = list.getByRole("listitem");
+  await expect(items).toHaveCount(6);
+  // Clicking a lower row scrolls the list to it, so measure from the top.
+  await list.evaluate((el) => el.scrollTo(0, 0));
+  const [listBox, fifth, sixth] = await Promise.all([list.boundingBox(), items.nth(4).boundingBox(), items.nth(5).boundingBox()]);
+  if (!listBox || !fifth || !sixth) throw new Error("five then scroll: an element has no box");
+  expect(fifth.y + fifth.height).toBeLessThanOrEqual(listBox.y + listBox.height + 1);
+  expect(sixth.y).toBeGreaterThanOrEqual(listBox.y + listBox.height - 1);
+  expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+}
+
+test("the trackers and party lists show five rows, then scroll", async ({ page }) => {
+  await loadMonster(page, MAESTRO, "Maestro Drazzuk");
+  const party = sidebar(page).getByRole("region", { name: "Party" });
+  for (let i = 0; i < 6; i++) await party.getByRole("button", { name: "Add player" }).click();
+  await party.getByRole("button", { name: "Done" }).click();
+  await expectFiveThenScroll(party.getByRole("list"));
+
+  for (let i = 0; i < 5; i++) await sidebar(page).getByRole("button", { name: /^Duplicate/ }).click();
+  await showAll(page).click();
+  await expectFiveThenScroll(sidebar(page).getByRole("list").first());
+});

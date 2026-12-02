@@ -157,6 +157,10 @@ A tracker belongs to one monster. It holds:
 
 **Collapsed list:** while a tracker is selected, the sidebar lists only that one. "Show all (n)" opens the rest, and picking, adding or duplicating a monster collapses the list again.
 
+**Hiding the sidebar:** from `xl` up, a slim tab (‹) on the sidebar's right edge, in the gap before the monster column, hides the whole sidebar, so the monster, players and battlefield columns share its width. Hidden, the tab (›) stays at the page's left edge and brings the sidebar back. The tab is attached to the Trackers panel, level with its top, and scrolls with it; hidden, it stays at that same height. Below `xl` the sidebar is already a drawer, so the tab isn't shown there. Whether it's hidden isn't saved.
+
+**Long lists scroll:** the trackers list and the party roster each show **5 rows**, then scroll inside their panel instead of growing down the page. Tracker names truncate to one line so every row is the same height. A player opened for editing is taller, so fewer rows fit while it's open.
+
 **Encounter state:**
 - current and max HP
 - slots remaining per level

@@ -51,7 +51,9 @@ export function PartyRoster({ roster, onChange }: { roster: readonly Player[]; o
         {roster.length === 0 ? (
           <p className="text-sm text-stone-500">No players yet.</p>
         ) : (
-          <ul className="space-y-2">
+          // A summary row is 3rem + 2px (a 2.75rem Edit button, 0.25rem padding, a 1px border top and bottom) with
+          // 0.5rem between rows, so this shows five rows in full and the rest scroll. An open player is taller.
+          <ul className="max-h-[calc(17rem+10px)] space-y-2 overflow-y-auto">
             {roster.map((p) => (
               <li key={p.id}>
                 {p.id === editingId ? (
