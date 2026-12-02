@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  MAX_TURN_CONDITIONS,
+  addCondition,
   apply,
   createTracker,
   recordNote,
-  recordPlayerResult,
+  recordDowned,
   recordRoll,
+  removeCondition,
   setConcentration,
   setConditions,
   setHp,
@@ -152,28 +155,150 @@ describe("recording a turn's results", () => {
     });
   });
 
-  describe("recordPlayerResult", () => {
-    it("turns Downed and Effect on and off for one player, each on its own", () => {
-      const downed = recordPlayerResult(twoTurns(), 1, "p2", "downed", true);
-      const both = recordPlayerResult(downed, 1, "p2", "effect", true);
-      expect(both.log[1]).toMatchObject({ downed: ["p2"], effect: ["p2"] });
-      expect(recordPlayerResult(both, 1, "p2", "downed", false).log[1]).toMatchObject({ downed: [], effect: ["p2"] });
+  describe("recordDowned", () => {
+    it("turns Downed on and off for one player", () => {
+      const downed = recordDowned(twoTurns(), 1, "p2", true);
+      expect(downed.log[1]?.downed).toEqual(["p2"]);
+      expect(recordDowned(downed, 1, "p2", false).log[1]?.downed).toEqual([]);
     });
 
     it("keeps players in the order the turn touched them, whatever order they're set in", () => {
-      const t = recordPlayerResult(recordPlayerResult(twoTurns(), 1, "p2", "downed", true), 1, "p1", "downed", true);
+      const t = recordDowned(recordDowned(twoTurns(), 1, "p2", true), 1, "p1", true);
       expect(t.log[1]?.downed).toEqual(["p1", "p2"]);
     });
 
-    it("setting a toggle to what it already is changes nothing", () => {
-      const once = recordPlayerResult(twoTurns(), 1, "p1", "effect", true);
-      expect(recordPlayerResult(once, 1, "p1", "effect", true).log[1]?.effect).toEqual(["p1"]);
-      expect(recordPlayerResult(twoTurns(), 1, "p1", "effect", false).log[1]?.effect).toEqual([]);
+    it("setting it to what it already is changes nothing", () => {
+      const once = recordDowned(twoTurns(), 1, "p1", true);
+      expect(recordDowned(once, 1, "p1", true).log[1]?.downed).toEqual(["p1"]);
+      expect(recordDowned(twoTurns(), 1, "p1", false).log[1]?.downed).toEqual([]);
     });
 
     it("throws for a player the turn didn't touch, or an entry that doesn't exist", () => {
-      expect(() => recordPlayerResult(twoTurns(), 0, "p2", "downed", true)).toThrow(/p2/);
-      expect(() => recordPlayerResult(twoTurns(), 5, "p1", "downed", true)).toThrow(/log entry 5/);
+      expect(() => recordDowned(twoTurns(), 0, "p2", true)).toThrow(/p2/);
+      expect(() => recordDowned(twoTurns(), 5, "p1", true)).toThrow(/log entry 5/);
+    });
+  });
+
+  describe("addCondition and removeCondition", () => {
+    it("adds conditions to one player in the order picked, and leaves other players alone", () => {
+      const t = addCondition(addCondition(twoTurns(), 1, "p2", "prone"), 1, "p2", "frightened");
+      expect(t.log[1]?.conditions).toEqual({ p2: ["prone", "frightened"] });
+      expect(twoTurns().log[1]?.conditions).toEqual({});
+    });
+
+    it("allows at most 3 per player per turn", () => {
+      expect(MAX_TURN_CONDITIONS).toBe(3);
+      const three = (["prone", "poisoned", "grappled"] as const).reduce((t, c) => addCondition(t, 1, "p1", c), twoTurns());
+      expect(three.log[1]?.conditions.p1).toEqual(["prone", "poisoned", "grappled"]);
+      expect(() => addCondition(three, 1, "p1", "stunned")).toThrow(/at most 3/);
+      // The limit is per player: another player still gets their own 3.
+      expect(addCondition(three, 1, "p2", "stunned").log[1]?.conditions.p2).toEqual(["stunned"]);
+    });
+
+    it("throws when the player already has that condition from this turn", () => {
+      expect(() => addCondition(addCondition(twoTurns(), 1, "p1", "prone"), 1, "p1", "prone")).toThrow(/prone/);
+    });
+
+    it("removes one condition, and a player left with none drops out of the record", () => {
+      const two = addCondition(addCondition(twoTurns(), 1, "p1", "prone"), 1, "p1", "poisoned");
+      const one = removeCondition(two, 1, "p1", "prone");
+      expect(one.log[1]?.conditions).toEqual({ p1: ["poisoned"] });
+      expect(removeCondition(one, 1, "p1", "poisoned").log[1]?.conditions).toEqual({});
+    });
+
+    it("throws when removing a condition the player doesn't have from this turn", () => {
+      expect(() => removeCondition(twoTurns(), 1, "p1", "prone")).toThrow(/prone/);
+    });
+
+    it("throws for a player the turn didn't touch, or an entry that doesn't exist", () => {
+      expect(() => addCondition(twoTurns(), 0, "p2", "prone")).toThrow(/p2/);
+      expect(() => addCondition(twoTurns(), 5, "p1", "prone")).toThrow(/log entry 5/);
+    });
+
+    it("does not change the tracker it was given", () => {
+      const before = twoTurns();
+      addCondition(before, 1, "p1", "prone");
+      expect(before.log[1]?.conditions).toEqual({});
+    });
+  });
+
+  describe("results carry to the Players card", () => {
+    /** p1 is already prone and bloodied, p2 is healthy with no conditions. */
+    const rows = (t: Tracker): Tracker => ({
+      ...t,
+      situation: {
+        ...t.situation,
+        players: [
+          { playerId: "p1", zone: "engaged", apparentHp: "bloodied", conditions: ["prone"], cover: "none", hitMonsterLastRound: false, clusteredWith: [] },
+          { playerId: "p2", zone: "near", apparentHp: "healthy", conditions: [], cover: "none", hitMonsterLastRound: false, clusteredWith: [] },
+        ],
+      },
+    });
+    const row = (t: Tracker, id: string) => t.situation.players.find((p) => p.playerId === id);
+
+    it("picking a condition adds it to the player's row and remembers it was added", () => {
+      const t = addCondition(rows(twoTurns()), 1, "p2", "frightened");
+      expect(row(t, "p2")?.conditions).toEqual(["frightened"]);
+      expect(t.log[1]?.carried).toEqual({ p2: ["frightened"] });
+    });
+
+    it("a condition the player already has isn't added twice or remembered", () => {
+      const t = addCondition(rows(twoTurns()), 1, "p1", "prone");
+      expect(row(t, "p1")?.conditions).toEqual(["prone"]);
+      expect(t.log[1]?.conditions).toEqual({ p1: ["prone"] });
+      expect(t.log[1]?.carried).toEqual({});
+    });
+
+    it("× takes a condition off the row only if this entry added it", () => {
+      const added = addCondition(addCondition(rows(twoTurns()), 1, "p1", "prone"), 1, "p1", "poisoned");
+      expect(row(added, "p1")?.conditions).toEqual(["prone", "poisoned"]);
+      const t = removeCondition(removeCondition(added, 1, "p1", "poisoned"), 1, "p1", "prone");
+      expect(row(t, "p1")?.conditions).toEqual(["prone"]);
+      expect(t.log[1]?.carried).toEqual({});
+    });
+
+    it("× after the DM already took the condition off the row leaves the row alone", () => {
+      const added = addCondition(rows(twoTurns()), 1, "p2", "frightened");
+      const cleared = { ...added, situation: { ...added.situation, players: added.situation.players.map((p) => ({ ...p, conditions: [] })) } };
+      expect(row(removeCondition(cleared, 1, "p2", "frightened"), "p2")?.conditions).toEqual([]);
+    });
+
+    it("Downed sets apparent HP to down, and turning it off puts back what it was", () => {
+      const down = recordDowned(rows(twoTurns()), 1, "p1", true);
+      expect(row(down, "p1")?.apparentHp).toBe("down");
+      expect(down.log[1]?.downedFrom).toEqual({ p1: "bloodied" });
+      const up = recordDowned(down, 1, "p1", false);
+      expect(row(up, "p1")?.apparentHp).toBe("bloodied");
+      expect(up.log[1]?.downedFrom).toEqual({});
+    });
+
+    it("turning Downed off after the DM changed apparent HP leaves the row alone", () => {
+      const down = recordDowned(rows(twoTurns()), 1, "p1", true);
+      const healed = { ...down, situation: { ...down.situation, players: down.situation.players.map((p) => (p.playerId === "p1" ? { ...p, apparentHp: "nearDown" as const } : p)) } };
+      expect(row(recordDowned(healed, 1, "p1", false), "p1")?.apparentHp).toBe("nearDown");
+    });
+
+    it("Downed on a player already down remembers nothing", () => {
+      const start = rows(twoTurns());
+      const alreadyDown = { ...start, situation: { ...start.situation, players: start.situation.players.map((p) => ({ ...p, apparentHp: "down" as const })) } };
+      const t = recordDowned(alreadyDown, 1, "p2", true);
+      expect(t.log[1]?.downedFrom).toEqual({});
+      expect(row(recordDowned(t, 1, "p2", false), "p2")?.apparentHp).toBe("down");
+    });
+
+    it("a player not in the situation gets the log record only", () => {
+      const t = recordDowned(addCondition(twoTurns(), 1, "p1", "prone"), 1, "p1", true);
+      expect(t.situation.players).toEqual([]);
+      expect(t.log[1]?.conditions).toEqual({ p1: ["prone"] });
+      expect(t.log[1]?.carried).toEqual({});
+      expect(t.log[1]?.downedFrom).toEqual({});
+    });
+
+    it("an older saved entry without the new records still loads", () => {
+      const { carried: _c, downedFrom: _d, ...old } = twoTurns().log[1] ?? {};
+      const parsed = TrackerSchema.parse({ ...twoTurns(), log: [old] });
+      expect(parsed.log[0]?.carried).toEqual({});
+      expect(parsed.log[0]?.downedFrom).toEqual({});
     });
   });
 

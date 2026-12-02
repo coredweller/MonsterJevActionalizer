@@ -3,13 +3,13 @@
  */
 import type { Ability, ReviewedMonster } from "../monster/types";
 import {
+  type ApparentHp,
   type ApplyChoice,
   type ChosenAction,
   type ChosenOption,
   type Condition,
   type EncounterState,
   type Player,
-  type PlayerResult,
   type PlayerTurn,
   type RollKind,
   type Settings,
@@ -357,7 +357,9 @@ export function apply(tracker: Tracker, choice: ApplyChoice): Tracker {
     recommended: choice.recommended,
     rolls: [...rollsFor(tracker.reviewed, action), ...rollsFor(tracker.reviewed, bonusAction)],
     downed: [],
-    effect: [],
+    conditions: {},
+    carried: {},
+    downedFrom: {},
   };
   if (action?.attackTargets !== undefined) entry.attackTargets = action.attackTargets;
   if (action?.clusterId !== undefined) entry.clusterId = action.clusterId;
@@ -375,14 +377,21 @@ export function canUndo(tracker: Tracker): boolean {
 
 /**
  * Takes back this round's Apply: drops its log entry and puts the slots, daily uses, recharge and
- * concentration back as they were just before it. Everything else (HP, conditions, legendary
- * counters, the situation) keeps its current value, since Apply never changed it. Throws when
- * `canUndo` is false.
+ * concentration back as they were just before it. What the entry's results put on the Players card
+ * (its carried conditions and Downed) comes back off, as × and Downed off would. Everything else
+ * (HP, the monster's conditions, legendary counters, the rest of the situation) keeps its current
+ * value. Throws when `canUndo` is false.
  */
 export function undoLastTurn(tracker: Tracker): Tracker {
   const { beforeApply } = tracker;
-  if (beforeApply === undefined || !turnTaken(tracker)) throw new Error("undoLastTurn: nothing to undo this round");
-  return { ...withoutUndo(tracker), state: { ...tracker.state, ...beforeApply }, log: tracker.log.slice(0, -1) };
+  const entry = tracker.log.at(-1);
+  if (beforeApply === undefined || entry === undefined || !turnTaken(tracker)) throw new Error("undoLastTurn: nothing to undo this round");
+  const uncarried = Object.entries(entry.carried).reduce(
+    (situation, [playerId, conditions]) => conditions.reduce((s, c) => uncarryCondition(s, playerId, c), situation),
+    tracker.situation,
+  );
+  const situation = Object.entries(entry.downedFrom).reduce((s, [playerId, from]) => restoreApparentHp(s, playerId, from), uncarried);
+  return { ...withoutUndo(tracker), state: { ...tracker.state, ...beforeApply }, situation, log: tracker.log.slice(0, -1) };
 }
 
 /** One recharge roll made by `startTurn`, shown to the DM. */
@@ -423,11 +432,16 @@ export function touchedPlayers(entry: TurnLogEntry): string[] {
   return [...new Set([...entry.targetIds, ...entry.bonusTargetIds])];
 }
 
-/** Tracker with log entry `i` replaced by `update(entry)`; throws when there is no entry `i`. */
-function updateEntry(tracker: Tracker, i: number, caller: string, update: (entry: TurnLogEntry) => TurnLogEntry): Tracker {
+/** Log entry `i`; throws when there is none. */
+function entryAt(tracker: Tracker, i: number, caller: string): TurnLogEntry {
   const entry = tracker.log[i];
   if (entry === undefined) throw new Error(`${caller}: there is no log entry ${i}`);
-  const next = update(entry);
+  return entry;
+}
+
+/** Tracker with log entry `i` replaced by `update(entry)`; throws when there is no entry `i`. */
+function updateEntry(tracker: Tracker, i: number, caller: string, update: (entry: TurnLogEntry) => TurnLogEntry): Tracker {
+  const next = update(entryAt(tracker, i, caller));
   return { ...tracker, log: tracker.log.map((e, j) => (j === i ? next : e)) };
 }
 
@@ -444,19 +458,102 @@ export function recordRoll(tracker: Tracker, i: number, r: number, landed: boole
   });
 }
 
+/** Throws unless log entry `i` touched `playerId` (`touchedPlayers`); returns the players it touched. */
+function touchedOrThrow(entry: TurnLogEntry, i: number, playerId: string, caller: string): string[] {
+  const touched = touchedPlayers(entry);
+  if (!touched.includes(playerId)) throw new Error(`${caller}: log entry ${i} didn't touch player "${playerId}"`);
+  return touched;
+}
+
+/** The player's row, or undefined when they are no longer in the situation (only the log record changes then). */
+function rowOf(situation: Situation, playerId: string): PlayerTurn | undefined {
+  return situation.players.find((p) => p.playerId === playerId);
+}
+
+/** `record` with `value` added to the end of `key`'s list. */
+function withListed<T>(record: Readonly<Record<string, T[]>>, key: string, value: T): Record<string, T[]> {
+  return { ...record, [key]: [...(record[key] ?? []), value] };
+}
+
+/** `record` with `value` taken out of `key`'s list; a key left with none drops out. */
+function withoutListed<T>(record: Readonly<Record<string, T[]>>, key: string, value: T): Record<string, T[]> {
+  const { [key]: current = [], ...others } = record;
+  const rest = current.filter((v) => v !== value);
+  return rest.length === 0 ? others : { ...others, [key]: rest };
+}
+
+/** Takes a condition a log entry carried back off the player's row, if the row is still there. */
+function uncarryCondition(situation: Situation, playerId: string, condition: Condition): Situation {
+  const row = rowOf(situation, playerId);
+  return row === undefined ? situation : updatePlayerTurn(situation, { ...row, conditions: row.conditions.filter((c) => c !== condition) });
+}
+
+/** Puts back the apparent HP Downed replaced, unless the DM has changed it since (it is no longer "down"). */
+function restoreApparentHp(situation: Situation, playerId: string, from: ApparentHp): Situation {
+  const row = rowOf(situation, playerId);
+  return row === undefined || row.apparentHp !== "down" ? situation : updatePlayerTurn(situation, { ...row, apparentHp: from });
+}
+
 /**
- * Turns Downed or Effect on or off for one player the turn touched. The list stays in
- * `touchedPlayers` order. Throws for a player the turn didn't touch.
+ * Turns Downed on or off for one player the turn touched. The list stays in `touchedPlayers` order.
+ * On sets the player's apparent HP to "down" and remembers what it was (unless they were already
+ * down); off puts that back through `restoreApparentHp`.
  */
-export function recordPlayerResult(tracker: Tracker, i: number, playerId: string, result: PlayerResult, on: boolean): Tracker {
-  return updateEntry(tracker, i, "recordPlayerResult", (entry) => {
-    const touched = touchedPlayers(entry);
-    if (!touched.includes(playerId)) throw new Error(`recordPlayerResult: log entry ${i} didn't touch player "${playerId}"`);
-    const current = new Set(entry[result]);
-    if (on) current.add(playerId);
-    else current.delete(playerId);
-    return { ...entry, [result]: touched.filter((id) => current.has(id)) };
+export function recordDowned(tracker: Tracker, i: number, playerId: string, on: boolean): Tracker {
+  const before = entryAt(tracker, i, "recordDowned");
+  const row = rowOf(tracker.situation, playerId);
+  const from = before.downedFrom[playerId];
+  const setsDown = on && row !== undefined && row.apparentHp !== "down" && !before.downed.includes(playerId);
+  const logged = updateEntry(tracker, i, "recordDowned", (entry) => {
+    const touched = touchedOrThrow(entry, i, playerId, "recordDowned");
+    const downed = new Set(entry.downed);
+    if (on) downed.add(playerId);
+    else downed.delete(playerId);
+    const { [playerId]: _restored, ...others } = entry.downedFrom;
+    const downedFrom = setsDown ? { ...entry.downedFrom, [playerId]: row.apparentHp } : on ? entry.downedFrom : others;
+    return { ...entry, downed: touched.filter((id) => downed.has(id)), downedFrom };
   });
+  if (setsDown) return { ...logged, situation: updatePlayerTurn(logged.situation, { ...row, apparentHp: "down" }) };
+  if (!on && from !== undefined) return { ...logged, situation: restoreApparentHp(logged.situation, playerId, from) };
+  return logged;
+}
+
+/** The most conditions one turn can give one player, so their chips fit on the line beside the name. */
+export const MAX_TURN_CONDITIONS = 3;
+
+/**
+ * Adds a condition the turn gave one player it touched, and puts it on their row unless they already
+ * have it (the entry then records it in `carried`). Throws when the player already has it from this
+ * turn, or already has `MAX_TURN_CONDITIONS`.
+ */
+export function addCondition(tracker: Tracker, i: number, playerId: string, condition: Condition): Tracker {
+  const row = rowOf(tracker.situation, playerId);
+  const carries = row !== undefined && !row.conditions.includes(condition);
+  const logged = updateEntry(tracker, i, "addCondition", (entry) => {
+    touchedOrThrow(entry, i, playerId, "addCondition");
+    const current = entry.conditions[playerId] ?? [];
+    if (current.includes(condition)) throw new Error(`addCondition: player "${playerId}" already has ${condition} from log entry ${i}`);
+    if (current.length >= MAX_TURN_CONDITIONS) {
+      throw new Error(`addCondition: a turn gives a player at most ${MAX_TURN_CONDITIONS} conditions, and "${playerId}" has ${current.length}`);
+    }
+    const next = { ...entry, conditions: withListed(entry.conditions, playerId, condition) };
+    return carries ? { ...next, carried: withListed(entry.carried, playerId, condition) } : next;
+  });
+  return carries ? { ...logged, situation: updatePlayerTurn(logged.situation, { ...row, conditions: [...row.conditions, condition] }) } : logged;
+}
+
+/**
+ * Removes a condition the turn gave one player; a player left with none drops out of `conditions`.
+ * If this entry carried it to their row, it comes off the row too.
+ */
+export function removeCondition(tracker: Tracker, i: number, playerId: string, condition: Condition): Tracker {
+  const wasCarried = (entryAt(tracker, i, "removeCondition").carried[playerId] ?? []).includes(condition);
+  const logged = updateEntry(tracker, i, "removeCondition", (entry) => {
+    const current = entry.conditions[playerId] ?? [];
+    if (!current.includes(condition)) throw new Error(`removeCondition: player "${playerId}" has no ${condition} from log entry ${i}`);
+    return { ...entry, conditions: withoutListed(entry.conditions, playerId, condition), carried: withoutListed(entry.carried, playerId, condition) };
+  });
+  return wasCarried ? { ...logged, situation: uncarryCondition(logged.situation, playerId, condition) } : logged;
 }
 
 /** Sets log entry `i`'s note; an empty note removes it. */

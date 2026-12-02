@@ -177,7 +177,7 @@ A tracker belongs to one monster. It holds:
 
 **One turn per round:** the monster's turn is taken once its round has a turn-log entry. After that, Apply is refused, and the Battlefield panel disables Recommend and shows its own red **Start turn** button beside it, so the DM never has to hunt for the next step. Until Apply, Recommend stays enabled, so the DM can edit the situation and ask again.
 
-**Undo last turn** (on the newest log entry, until Start turn is pressed) removes that entry and puts back what its Apply changed: slots, daily uses, recharge and concentration, as they were just before Apply. HP, conditions, legendary counters and the situation are left as they are, since Apply never touched them.
+**Undo last turn** (on the newest log entry, until Start turn is pressed) removes that entry and puts back what its Apply changed: slots, daily uses, recharge and concentration, as they were just before Apply. It also takes back what that entry's results put on the Players card (the conditions it added and its Downed), the same way × and turning Downed off do. HP, the monster's conditions, legendary counters and the rest of the situation are left as they are, since Apply never touched them.
 
 **Tracker layout:** the settings (temperament, morale, recharge mode) and the monster's conditions are always shown, directly above the monster card. The card is the same statblock as the review screen, with each live counter beside what it tracks: HP on the Hit Points line, daily uses and recharge under their abilities, slots and **"Concentrating on"** in the Spellcasting box, Legendary Resistance under the traits, and legendary actions left in the Legendary Actions section.
 
@@ -187,9 +187,15 @@ A tracker belongs to one monster. It holds:
 
 **Turn results** are recorded in two parts, since a roll and a player's state are different things:
 - **Rolls:** one line per roll the turn made, each with its own two-way switch. That is one line per Multiattack attack (a "Claw ×2" line splits into two, since the claws can land differently), one per player caught in an area effect, one per target of a multi-target spell, and the bonus action's own lines. The switch comes from the ability: **Hit / Miss** when it has an attack roll (an attack with a rider save is still Hit / Miss), **Failed / Saved** when it only has a save. An ability with neither, such as an unknown spell or a buff, gets no switch. Pressing the picked side again clears it.
-- **After the turn:** each player the turn touched, listed once, with **Downed** and **Effect** toggles. Both can be on at once. They only record what happened, and don't change the player's row.
+- **After the turn:** each player the turn touched, listed once, on two lines. Line 1 is the player's name followed by the conditions the turn gave them, as the same coloured chips the Players card uses; × on a chip removes it. Line 2 has the same "Pick one" conditions dropdown as the Players card, a **Downed** toggle and a count ("2 / 3"). A player can get at most **3 conditions per turn**, so the chips always fit on the name's line; at 3 the dropdown greys out to "3 max". Anything else that stuck, such as a spell effect that isn't a condition, goes in the note.
 
-A turn with no action and no targets has no result lines, only the note. Turn-level results from older saves are dropped when they load, since they can't be split per attack or per player. The rest of the entry is kept.
+**Results carry to the Players card**, so the next turn is decided on them:
+- Picking a condition also adds it to that player's row, unless they already have it. × on the log's chip takes it off the row again, but only if this entry added it: a condition the player already had stays. The entry remembers which conditions it added.
+- **Downed** on sets the player's apparent HP to "down" and remembers what it was. Downed off puts that back, unless the DM has changed apparent HP since (it is no longer "down"), in which case the row is left alone. A player already "down" is left alone and nothing is remembered.
+- A player no longer in the situation (removed from the roster) gets the log record only.
+- Edits made on the Players card itself never change the log.
+
+A turn with no action and no targets has no result lines, only the note. Turn-level results from older saves are dropped when they load, since they can't be split per attack or per player, and so is an older turn's Effect toggle, since it doesn't name a condition. The rest of the entry is kept.
 
 ## Situation form
 **Party roster** (saved per tracker, in the sidebar under the trackers): name, role (melee / ranged / caster / healer), class, and AC if known. Each player is a one-line summary; Edit opens their fields in place. Below `xl` the sidebar is a drawer, so on a tablet the party is one tap away.
@@ -327,7 +333,7 @@ Copy these from `F:\Projects\AI\ClaudeCore\.claude\` into this repo's `.claude/`
    - `extract.ts`: 2014 and 2024 wording, and trait-granted bonus actions, against the monsters in `fixtures/monsters/` (supplied by the DM, plus the authored AshenWarpriest and the 2024-wording BriarthornHag).
    - `options.ts`: recharge spent, slots used up, incapacitated, speed 0, range from zones, fly speed.
    - `interpret.ts`: the consistency rules, using recorded responses in `fixtures/jev/`.
-   - `state.ts`: Apply spends what was chosen, Duplicate resets state, the log keeps the last 3 turns, recharge rolls work, and each roll and each touched player's Downed / Effect is recorded and cleared on its own.
+   - `state.ts`: Apply spends what was chosen, Duplicate resets state, the log keeps the last 3 turns, recharge rolls work, each roll and each touched player's Downed is recorded and cleared on its own, a touched player gets at most 3 conditions per turn, the log's conditions and Downed carry to the player's row and come back off it (only what the entry added), and Undo takes them back.
    - `normalize.ts`: one case per known drift. That covers an empty Equipment block, a string `Level`, the `"Legendary Actions"` alias, `Weapon` → `Weapons`, and a general-to-legendary upgrade with CR and proficiency bonus filled in. A fixed monster must then pass zod, and normalizing an already-valid monster must produce zero changes.
    - Fixtures: every `fixtures/monsters/*.json` passes strict zod validation with zero normalizer changes.
 2. **Browser tests (Playwright, `npm run test:e2e`):** the real app in Chromium. Monsters are loaded through the loader UI, and no test calls Jev.
@@ -348,4 +354,3 @@ Copy these from `F:\Projects\AI\ClaudeCore\.claude\` into this repo's `.claude/`
 - An LLM narration or tiebreak step, if showing the alternatives turns out not to be enough.
 - Deciding legendary actions.
 - Exporting and importing a session.
-- Letting a turn's Downed toggle set that player's apparent HP to "down" for the next turn.

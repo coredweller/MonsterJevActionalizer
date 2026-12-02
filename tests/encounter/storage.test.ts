@@ -13,7 +13,7 @@ describe("storage", () => {
     if (result.ok) expect(result.store).toEqual(store);
   });
 
-  it("loads an older save's log entry, dropping its turn-level result and starting it with no rolls", () => {
+  it("loads an older save's log entry, dropping its turn-level result and Effect, and starting it with no rolls or conditions", () => {
     const oldEntry = {
       round: 1,
       moveBefore: "hold",
@@ -24,6 +24,7 @@ describe("storage", () => {
       bonusActionName: "None",
       moveAfter: "hold",
       result: "downed",
+      effect: ["p1"],
       note: "dropped Ann",
       recommended: true,
     };
@@ -32,7 +33,8 @@ describe("storage", () => {
     if (!result.ok) return;
     const entry = result.store.trackers[0]?.log[0];
     expect(entry).not.toHaveProperty("result");
-    expect(entry).toMatchObject({ actionName: "Sting", note: "dropped Ann", rolls: [], downed: [], effect: [] });
+    expect(entry).toMatchObject({ actionName: "Sting", note: "dropped Ann", rolls: [], downed: [], conditions: {} });
+    expect(entry).not.toHaveProperty("effect");
   });
 
   it("returns the empty default for a missing value", () => {

@@ -405,7 +405,9 @@ describe("buildJevState", () => {
     recommended: true,
     rolls: [{ name: "Mace", targetId: "p0", kind: "attack", landed: round % 2 === 0 }],
     downed: [],
-    effect: ["p0"],
+    conditions: { p0: ["prone"] },
+    carried: { p0: ["prone"] },
+    downedFrom: { p0: "healthy" },
   });
 
   it("includes only the last 3 log entries, with their rolls and player results", () => {
@@ -413,7 +415,8 @@ describe("buildJevState", () => {
     const b = build(extractedReviewed("AshenWarpriest"), warpriestParty, {}, log);
     const state = buildJevState(b.tracker, b.situation, b.options);
     expect(HISTORY_TURNS).toBe(3);
-    expect(state.history).toEqual(log.slice(-3));
+    // What the entry put on the Players card is the app's undo bookkeeping, not part of what happened.
+    expect(state.history).toEqual(log.slice(-3).map(({ carried: _c, downedFrom: _d, ...happened }) => happened));
     expect(b.result.request.state).toEqual(state);
   });
 

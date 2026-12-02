@@ -1,16 +1,26 @@
 "use client";
 
 import { MOVEMENT_LABELS, movementLabel } from "@/lib/decide/explain";
-import { canUndo, recordNote, recordPlayerResult, recordRoll, touchedPlayers, undoLastTurn } from "@/lib/encounter/state";
 import {
-  PlayerResultSchema,
+  MAX_TURN_CONDITIONS,
+  addCondition,
+  canUndo,
+  recordDowned,
+  recordNote,
+  recordRoll,
+  removeCondition,
+  touchedPlayers,
+  undoLastTurn,
+} from "@/lib/encounter/state";
+import {
   type AttackTarget,
+  type Condition,
   type Player,
-  type PlayerResult,
   type RollKind,
   type Tracker,
   type TurnLogEntry,
 } from "@/lib/encounter/types";
+import { ConditionChip, ConditionSelect } from "./PlayerRow";
 import { Badge, Button, InfoTip, Panel, ToggleChip, inputClass, labelClass } from "./ui";
 
 /** The two sides of a roll's switch: the roll landed (Hit, Failed save) or didn't (Miss, Saved). */
@@ -19,15 +29,9 @@ const ROLL_LABELS: Record<RollKind, { landed: string; missed: string }> = {
   save: { landed: "Failed", missed: "Saved" },
 };
 
-const PLAYER_RESULT_LABEL: Record<PlayerResult, string> = { downed: "Downed", effect: "Effect" };
-
-// What each per-player result means. Both only record what happened; neither changes the player's row.
-const PLAYER_RESULT_TIP: Record<PlayerResult, string> = {
-  downed:
-    "This turn dropped the player to 0 HP. It's kept in the log, and the advisor sees it on the next turns. It doesn't change their HP under Players this turn, so set that to Down yourself.",
-  effect:
-    "Something besides damage stuck to the player this turn, like a condition, a spell's effect or a rider such as poisoned or deafened. Say which in the note.",
-};
+// Downed is logged and also sets the player's row to Down (`recordDowned`); turning it off puts the row back.
+const DOWNED_TIP =
+  "This turn dropped the player to 0 HP. It's kept in the log, and the advisor sees it on the next turns. It also sets their HP under Players this turn to Down; turning it off puts their HP back.";
 
 /** A target's name; a player since removed from the roster stays in the log as "removed player". */
 function targetName(id: string, roster: readonly Player[]): string {
@@ -73,13 +77,13 @@ function describePart(name: string, targetIds: readonly string[], slotLevel: num
 
 /**
  * The tracker's turn log, newest first. Controlled: each roll's switch, each player's Downed and
- * Effect, and the note emit the whole new tracker (`recordRoll`, `recordPlayerResult`,
- * `recordNote`), which the caller saves. Pressing a roll's picked side again clears it. The newest
+ * conditions, and the note emit the whole new tracker (`recordRoll`, `recordDowned`,
+ * `addCondition` / `removeCondition`, `recordNote`), which the caller saves. Pressing a roll's picked side again clears it. The newest
  * entry offers Undo until Start turn is pressed (`canUndo`).
  */
 export function TurnLog({ tracker, onChange }: { tracker: Tracker; onChange: (tracker: Tracker) => void }) {
   const { log, roster } = tracker;
-  // Newest first, keeping each entry's index in the log for `recordResult`.
+  // Newest first, keeping each entry's index in the log for the record* reducers.
   const newestFirst = log.map((entry, i) => ({ entry, i })).reverse();
   const undoable = canUndo(tracker);
 
@@ -95,7 +99,9 @@ export function TurnLog({ tracker, onChange }: { tracker: Tracker; onChange: (tr
                 entry={entry}
                 roster={roster}
                 onRoll={(r, landed) => onChange(recordRoll(tracker, i, r, landed))}
-                onPlayerResult={(playerId, result, on) => onChange(recordPlayerResult(tracker, i, playerId, result, on))}
+                onDowned={(playerId, on) => onChange(recordDowned(tracker, i, playerId, on))}
+                onAddCondition={(playerId, condition) => onChange(addCondition(tracker, i, playerId, condition))}
+                onRemoveCondition={(playerId, condition) => onChange(removeCondition(tracker, i, playerId, condition))}
                 onNote={(note) => onChange(recordNote(tracker, i, note))}
                 onUndo={undoable && i === log.length - 1 ? () => onChange(undoLastTurn(tracker)) : undefined}
               />
@@ -111,7 +117,9 @@ function Entry({
   entry,
   roster,
   onRoll,
-  onPlayerResult,
+  onDowned,
+  onAddCondition,
+  onRemoveCondition,
   onNote,
   onUndo,
 }: {
@@ -119,7 +127,9 @@ function Entry({
   roster: readonly Player[];
   /** `landed` undefined clears roll `r`. */
   onRoll: (r: number, landed: boolean | undefined) => void;
-  onPlayerResult: (playerId: string, result: PlayerResult, on: boolean) => void;
+  onDowned: (playerId: string, on: boolean) => void;
+  onAddCondition: (playerId: string, condition: Condition) => void;
+  onRemoveCondition: (playerId: string, condition: Condition) => void;
   onNote: (note: string) => void;
   /** Present only on the newest entry while it can still be undone. */
   onUndo: (() => void) | undefined;
@@ -189,29 +199,48 @@ function Entry({
         </section>
       )}
       {touched.length > 0 && (
-        // Relative, so each chip's tip opens full width under the list (InfoTip).
+        // Relative, so the Downed tip opens full width under the list (InfoTip).
         <section className="relative mt-2" aria-label={`Players after round ${entry.round}`}>
           <h4 className="text-xs font-semibold text-stone-600">After the turn</h4>
-          <ul className="mt-1 grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1">
+          <ul className="mt-1 flex flex-col gap-2">
             {touched.map((playerId) => {
               const player = targetName(playerId, roster);
+              const conditions = entry.conditions[playerId] ?? [];
+              const full = conditions.length >= MAX_TURN_CONDITIONS;
               return (
-                <li key={playerId} className="contents">
-                  <span>{player}</span>
-                  <span className="flex gap-1" role="group" aria-label={`${player} after the turn`}>
-                    {PlayerResultSchema.options.map((result) => (
-                      // As on the Battlefield's terrain chips: the tip overlaps the chip's right edge and is a
-                      // sibling, not inside the chip, so tapping it doesn't press the chip.
-                      <span key={result} className="flex items-center">
-                        <ToggleChip className="pr-8" pressed={entry[result].includes(playerId)} onToggle={(on) => onPlayerResult(playerId, result, on)}>
-                          {PLAYER_RESULT_LABEL[result]}
-                        </ToggleChip>
-                        <span className="-ml-7 flex">
-                          <InfoTip label={PLAYER_RESULT_LABEL[result]}>{PLAYER_RESULT_TIP[result]}</InfoTip>
-                        </span>
-                      </span>
+                <li key={playerId} className="flex flex-col gap-1" role="group" aria-label={`${player} after the turn`}>
+                  {/* Line 1: the name, then this turn's conditions. At most 3, and the chips shrink and
+                      truncate rather than wrap, so they always stay on the name's line. */}
+                  <div className="flex min-h-[21px] min-w-0 items-center gap-1">
+                    <span className="mr-1 max-w-[40%] shrink-0 truncate font-semibold">{player}</span>
+                    {conditions.map((c) => (
+                      <ConditionChip key={c} condition={c} owner={player} onRemove={() => onRemoveCondition(playerId, c)} />
                     ))}
-                  </span>
+                  </div>
+                  {/* Line 2: add a condition, Downed, and how many of the 3 are used. */}
+                  <div className="flex items-center gap-2">
+                    <div className="w-36 shrink-0">
+                      <ConditionSelect
+                        aria-label={full ? `${player} has the most conditions one turn can add` : `Add a condition to ${player}`}
+                        picked={conditions}
+                        onPick={(c) => onAddCondition(playerId, c)}
+                        {...(full ? { fullLabel: `${MAX_TURN_CONDITIONS} max` } : {})}
+                      />
+                    </div>
+                    {/* As on the Battlefield's terrain chips: the tip overlaps the chip's right edge and is a
+                        sibling, not inside the chip, so tapping it doesn't press the chip. */}
+                    <span className="flex items-center">
+                      <ToggleChip className="pr-8" pressed={entry.downed.includes(playerId)} onToggle={(on) => onDowned(playerId, on)}>
+                        Downed
+                      </ToggleChip>
+                      <span className="-ml-7 flex">
+                        <InfoTip label="Downed">{DOWNED_TIP}</InfoTip>
+                      </span>
+                    </span>
+                    <span className="ml-auto text-xs text-stone-600">
+                      {conditions.length} / {MAX_TURN_CONDITIONS}
+                    </span>
+                  </div>
                 </li>
               );
             })}

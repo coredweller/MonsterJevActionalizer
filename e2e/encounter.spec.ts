@@ -65,21 +65,26 @@ test("encounter edits and turn results survive a reload", async ({ page }) => {
   await expect(page.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
   await page.getByLabel("HP", { exact: true }).fill("100");
   await page.getByRole("button", { name: "Level 3: use one" }).click();
-  // Discordant Strike is a save, so Ann's roll is Failed / Saved; Downed and Effect are per player.
+  // Discordant Strike is a save, so Ann's roll is Failed / Saved; Downed and conditions are per player.
   const turnLog = page.getByRole("region", { name: "Turn log" });
   await turnLog.getByRole("group", { name: "Discordant Strike on Ann" }).getByRole("button", { name: "Failed" }).click();
   const annAfter = turnLog.getByRole("group", { name: "Ann after the turn" });
-  await annAfter.getByRole("button", { name: "Effect", exact: true }).click();
+  // Conditions from the "Pick one" dropdown become chips beside Ann's name, at most 3 of them.
+  const addCondition = annAfter.getByRole("combobox", { name: "Add a condition to Ann" });
+  for (const label of ["Deafened", "Frightened", "Prone"]) await addCondition.selectOption({ label });
+  await expect(annAfter.getByRole("combobox", { name: "Ann has the most conditions one turn can add" })).toBeDisabled();
+  await expect(annAfter.getByText("3 / 3", { exact: true })).toBeVisible();
+  await annAfter.getByRole("button", { name: "Remove Frightened from Ann" }).click();
+  await annAfter.getByRole("button", { name: "Remove Prone from Ann" }).click();
+  await expect(addCondition).toBeEnabled();
+  await expect(annAfter.getByRole("button", { name: /^Remove / })).toHaveText(["Deafened"]);
 
-  // Downed and Effect explain themselves. A tap shows the tip without pressing the chip; Escape hides it.
+  // Downed explains itself. A tap shows the tip without pressing the chip; Escape hides it.
   await annAfter.getByRole("button", { name: "About Downed" }).click();
   await expect(page.getByRole("tooltip")).toContainText("0 HP");
   await expect(annAfter.getByRole("button", { name: "Downed", exact: true })).toHaveAttribute("aria-pressed", "false");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("tooltip")).toHaveCount(0);
-  await annAfter.getByRole("button", { name: "About Effect" }).hover();
-  await expect(page.getByRole("tooltip")).toContainText("condition");
-  await page.mouse.move(0, 0);
 
   await page.getByLabel("Note", { exact: true }).fill("Shield went up");
   // Saving runs in an effect after each edit; wait for the last one to land before reloading.
@@ -92,13 +97,39 @@ test("encounter edits and turn results survive a reload", async ({ page }) => {
   await expect(page.getByText("2 / 3", { exact: true })).toHaveCount(1);
   await expect(turnLog.getByRole("button", { name: "Failed" })).toHaveAttribute("aria-pressed", "true");
   await expect(turnLog.getByRole("button", { name: "Saved" })).toHaveAttribute("aria-pressed", "false");
-  await expect(turnLog.getByRole("button", { name: "Effect", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(turnLog.getByRole("button", { name: "Remove Deafened from Ann" })).toBeVisible();
   await expect(turnLog.getByRole("button", { name: "Downed", exact: true })).toHaveAttribute("aria-pressed", "false");
   await expect.poll(async () => (await savedStore(page)).trackers[0]?.log[0]).toMatchObject({
     rolls: [{ name: "Discordant Strike", targetId: "p1", kind: "save", landed: true }],
-    effect: ["p1"],
+    conditions: { p1: ["deafened"] },
   });
   await expect(page.getByLabel("Note", { exact: true })).toHaveValue("Shield went up");
+});
+
+test("the turn log's conditions and Downed carry to the Players card, and come back off", async ({ page }) => {
+  await loadMonster(page, MAESTRO, "Maestro Drazzuk");
+  await addAppliedTurn(page);
+  const annRow = page.getByRole("article", { name: "Ann" });
+  const annHp = annRow.getByRole("combobox", { name: "HP", exact: true });
+  const annAfter = page.getByRole("region", { name: "Turn log" }).getByRole("group", { name: "Ann after the turn" });
+  await expect(annHp).toHaveValue("healthy");
+
+  await annAfter.getByRole("combobox", { name: "Add a condition to Ann" }).selectOption({ label: "Frightened" });
+  await annAfter.getByRole("button", { name: "Downed", exact: true }).click();
+  await expect(annRow.getByRole("button", { name: "Remove Frightened" })).toBeVisible();
+  await expect(annHp).toHaveValue("down");
+
+  await annAfter.getByRole("button", { name: "Remove Frightened from Ann" }).click();
+  await annAfter.getByRole("button", { name: "Downed", exact: true }).click();
+  await expect(annRow.getByRole("button", { name: /^Remove / })).toHaveCount(0);
+  await expect(annHp).toHaveValue("healthy");
+
+  // Undo takes back what the turn put on the row.
+  await annAfter.getByRole("combobox", { name: "Add a condition to Ann" }).selectOption({ label: "Prone" });
+  await annAfter.getByRole("button", { name: "Downed", exact: true }).click();
+  await page.getByRole("button", { name: "Undo round 1's turn" }).click();
+  await expect(annRow.getByRole("button", { name: /^Remove / })).toHaveCount(0);
+  await expect(annHp).toHaveValue("healthy");
 });
 
 test("Undo takes back this round's applied turn and its recharge, and Recommend comes back", async ({ page }) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { apply, canUndo, createTracker, setHp, setLegendary, startTurn, turnTaken, undoLastTurn } from "@/lib/encounter/state";
+import { addCondition, apply, canUndo, createTracker, recordDowned, setHp, setLegendary, startTurn, turnTaken, undoLastTurn } from "@/lib/encounter/state";
 import { ApplyChoiceSchema, TrackerSchema, TurnLogEntrySchema, type ApplyChoice, type Situation, type Tracker } from "@/lib/encounter/types";
 import type { Ability } from "@/lib/monster/types";
 import { ability, handReviewed } from "../helpers/reviewed";
@@ -187,7 +187,9 @@ describe("apply: turn log and situation", () => {
       recommended: true,
       rolls: [{ name: "Mace", targetId: "p1", kind: "attack" }],
       downed: [],
-      effect: [],
+      conditions: {},
+      carried: {},
+      downedFrom: {},
     });
     expect(t.state.round).toBe(3);
   });
@@ -277,8 +279,8 @@ describe("apply: one roll line per roll the turn made", () => {
     expect(rollsOf({ action: null })).toEqual([]);
   });
 
-  it("starts with no players downed or affected", () => {
-    expect(apply(fresh(), choice()).log[0]).toMatchObject({ downed: [], effect: [] });
+  it("starts with no players downed and no conditions", () => {
+    expect(apply(fresh(), choice()).log[0]).toMatchObject({ downed: [], conditions: {} });
   });
 
   it("throws on a Multiattack attack the monster doesn't have", () => {
@@ -394,6 +396,14 @@ describe("undoLastTurn", () => {
     expect(undone.state.legendaryActionsLeft).toBe(edited.state.legendaryActionsLeft);
     expect(undone.situation).toEqual(SITUATION);
     expect(undone.state.slots["2"]).toBe(3);
+  });
+
+  it("takes back the conditions and Downed the entry put on the Players card", () => {
+    const situation: Situation = { ...SITUATION, players: SITUATION.players.map((p) => ({ ...p, conditions: ["prone"] })) };
+    const applied = apply(fresh(), choice({ situation }));
+    const recorded = recordDowned(addCondition(addCondition(applied, 0, "p1", "prone"), 0, "p1", "stunned"), 0, "p1", true);
+    expect(recorded.situation.players[0]).toMatchObject({ conditions: ["prone", "stunned"], apparentHp: "down" });
+    expect(undoLastTurn(recorded).situation).toEqual(situation);
   });
 
   it("lets the turn be applied again", () => {

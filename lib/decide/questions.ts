@@ -108,8 +108,11 @@ export interface JevState {
   };
   readonly options: { readonly actions: readonly JevOption[]; readonly bonusActions: readonly JevOption[]; readonly movements: readonly Movement[] };
   readonly clusters: readonly { readonly id: string; readonly players: readonly string[]; readonly size: number }[];
-  readonly history: readonly TurnLogEntry[];
+  readonly history: readonly JevHistoryEntry[];
 }
+
+/** A log entry as Jev sees it: what happened, without what the entry put on the Players card (undo bookkeeping). */
+export type JevHistoryEntry = Omit<TurnLogEntry, "carried" | "downedFrom">;
 
 // ---------------------------------------------------------------------------
 // Question helpers (as in prototype/src/questions.ts)
@@ -347,7 +350,7 @@ export function buildJevState(tracker: DecideTracker, situation: Situation, opti
     situation: { players, allies: situation.allies, terrain: situation.terrain, notes: situation.notes },
     options: { actions: options.actions.map(jevOption), bonusActions: options.bonusActions.map(jevOption), movements: options.movements },
     clusters: buildClusters(situation).map((c, k) => ({ id: clusterKey(k), players: toKeys(c.playerIds), size: c.playerIds.length })),
-    history: tracker.log.slice(-HISTORY_TURNS),
+    history: tracker.log.slice(-HISTORY_TURNS).map(({ carried: _carried, downedFrom: _downedFrom, ...happened }) => happened),
   };
 }
 

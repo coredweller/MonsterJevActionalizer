@@ -54,6 +54,66 @@ function conditionChip(condition: string): { label: string; className: string } 
   return known.success ? CONDITION_CHIP[known.data] : { label: condition, className: "border-stone-400 bg-white text-stone-800" };
 }
 
+/** A condition chip; tapping it removes the condition. `owner` names whose it is, for the button's label. */
+export function ConditionChip({ condition, owner, onRemove }: { condition: string; owner?: string; onRemove: () => void }) {
+  const chip = conditionChip(condition);
+  return (
+    <button
+      type="button"
+      title={chip.label}
+      aria-label={owner === undefined ? `Remove ${chip.label}` : `Remove ${chip.label} from ${owner}`}
+      className={`flex h-[21px] min-w-0 items-center justify-between gap-0.5 rounded-full border pr-[3px] pl-[5px] text-[11px] font-semibold hover:brightness-95 ${chip.className}`}
+      onClick={onRemove}
+    >
+      <span className="truncate">{chip.label}</span>
+      <svg aria-hidden="true" className="size-2 shrink-0" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+        <path d="M2 2l6 6M8 2l-6 6" />
+      </svg>
+    </button>
+  );
+}
+
+/**
+ * The "Pick one" conditions dropdown, offering the conditions not already picked. Choosing one calls
+ * `onPick`; "Pick one" is its resting value, so choosing that adds nothing. With `fullLabel` it is
+ * disabled and shows that label instead. Width it with a wrapper: inputClass is w-full.
+ */
+export function ConditionSelect({
+  picked,
+  onPick,
+  fullLabel,
+  ...labelling
+}: {
+  picked: readonly string[];
+  onPick: (condition: Condition) => void;
+  fullLabel?: string;
+} & ({ "aria-labelledby": string } | { "aria-label": string })) {
+  if (fullLabel !== undefined) {
+    return (
+      <select {...labelling} disabled className={`${inputClass} text-stone-600`} value="">
+        <option value="">{fullLabel}</option>
+      </select>
+    );
+  }
+  return (
+    <select
+      {...labelling}
+      className={inputClass}
+      value=""
+      onChange={(e) => {
+        if (e.target.value !== "") onPick(ConditionSchema.parse(e.target.value));
+      }}
+    >
+      <option value="">Pick one</option>
+      {CONDITIONS.filter((c) => !picked.includes(c)).map((c) => (
+        <option key={c} value={c}>
+          {CONDITION_CHIP[c].label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 const captionClass = "block text-[11px] font-semibold leading-4 text-stone-600";
 
 /**
@@ -80,13 +140,6 @@ export function PlayerRow({
   const withId = useId();
   const set = (patch: Partial<Omit<PlayerTurn, "playerId">>) => onChange({ ...turn, ...patch });
   const name = player.name || "Unnamed player";
-  const unpicked = CONDITIONS.filter((c) => !turn.conditions.includes(c));
-
-  function addCondition(value: string) {
-    // "Pick one" is the select's resting value, so choosing it adds nothing.
-    if (value === "") return;
-    set({ conditions: [...turn.conditions, ConditionSchema.parse(value)] });
-  }
 
   return (
     <article aria-label={name} className={`flex min-w-0 flex-col gap-1.5 rounded-md border border-(--accent-line) px-2 pt-1 ${open ? "pb-2" : "pb-1"}`}>
@@ -190,36 +243,14 @@ export function PlayerRow({
             <div className="flex items-center gap-1.5">
               {/* The width is on a wrapper: inputClass is w-full, which would win over a width on the select itself. */}
               <div className="w-[5.625rem] shrink-0">
-                <select aria-labelledby={conditionsId} className={inputClass} value="" onChange={(e) => addCondition(e.target.value)}>
-                  <option value="">Pick one</option>
-                  {unpicked.map((c) => (
-                    <option key={c} value={c}>
-                      {CONDITION_CHIP[c].label}
-                    </option>
-                  ))}
-                </select>
+                <ConditionSelect aria-labelledby={conditionsId} picked={turn.conditions} onPick={(c) => set({ conditions: [...turn.conditions, c] })} />
               </div>
               {/* Three columns of two rows sit beside the select, so six conditions fit without growing the row. */}
               {turn.conditions.length > 0 && (
                 <div className="grid min-w-0 flex-1 grid-cols-3 gap-0.5">
-                  {turn.conditions.map((c) => {
-                    const chip = conditionChip(c);
-                    return (
-                      <button
-                        key={c}
-                        type="button"
-                        title={chip.label}
-                        aria-label={`Remove ${chip.label}`}
-                        className={`flex h-[21px] min-w-0 items-center justify-between gap-0.5 rounded-full border pr-[3px] pl-[5px] text-[11px] font-semibold hover:brightness-95 ${chip.className}`}
-                        onClick={() => set({ conditions: turn.conditions.filter((x) => x !== c) })}
-                      >
-                        <span className="truncate">{chip.label}</span>
-                        <svg aria-hidden="true" className="size-2 shrink-0" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-                          <path d="M2 2l6 6M8 2l-6 6" />
-                        </svg>
-                      </button>
-                    );
-                  })}
+                  {turn.conditions.map((c) => (
+                    <ConditionChip key={c} condition={c} onRemove={() => set({ conditions: turn.conditions.filter((x) => x !== c) })} />
+                  ))}
                 </div>
               )}
             </div>

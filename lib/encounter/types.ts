@@ -120,9 +120,6 @@ export const TurnRollSchema = z.object({
 });
 export type TurnRoll = z.infer<typeof TurnRollSchema>;
 
-/** The per-player results a DM records after a turn. */
-export const PlayerResultSchema = z.enum(["downed", "effect"]);
-export type PlayerResult = z.infer<typeof PlayerResultSchema>;
 
 export const TurnLogEntrySchema = z.object({
   round: z.number().int().min(1),
@@ -145,9 +142,14 @@ export const TurnLogEntrySchema = z.object({
   moveAfter: MovementSchema,
   /** The action's rolls, then the bonus action's. Older saves have none. */
   rolls: z.array(TurnRollSchema).default([]),
-  /** Players the turn touched (`touchedPlayers`) that went down, and that an effect landed on. */
+  /** Players the turn touched (`touchedPlayers`) that went down. */
   downed: z.array(z.string()).default([]),
-  effect: z.array(z.string()).default([]),
+  /** Conditions the turn gave each touched player, by player id, in the order picked (at most `MAX_TURN_CONDITIONS`). */
+  conditions: z.record(z.string(), z.array(ConditionSchema)).default({}),
+  /** Of `conditions`, the ones this entry put on the player's row (they didn't already have them); only these come back off. */
+  carried: z.record(z.string(), z.array(ConditionSchema)).default({}),
+  /** Each player Downed set to "down", by id, with the apparent HP it replaced, so Downed off can put it back. */
+  downedFrom: z.record(z.string(), ApparentHpSchema).default({}),
   note: z.string().optional(),
   recommended: z.boolean(),
 });
