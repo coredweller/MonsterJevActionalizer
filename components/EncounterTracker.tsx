@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import {
   type RechargeRoll,
   legendaryActionMax,
@@ -21,7 +21,7 @@ import { CONDITIONS, TemperamentSchema, type Settings, type Temperament, type Tr
 import { describeUses, type StatblockSection } from "@/lib/monster/describe";
 import type { Ability } from "@/lib/monster/types";
 import { MonsterStatblock, spellBoxClass } from "./MonsterStatblock";
-import { Badge, Button, NumberField, Panel, ToggleChip, inputClass, labelClass, toggled } from "./ui";
+import { Badge, Button, NumberField, Panel, ToggleChip, inputClass, labelClass, toggled, tooltipClass } from "./ui";
 
 const TEMPERAMENT_LABELS: Record<Temperament, string> = {
   mindless: "Mindless",
@@ -36,7 +36,7 @@ const TEMPERAMENT_LABELS: Record<Temperament, string> = {
  * every edit goes through a reducer in `lib/encounter/state.ts` and emits the whole new tracker,
  * which the caller saves. Only resources the statblock gives are shown, and the reducers clamp
  * each counter to [0, max]. Start turn is the caller's (the Battlefield panel offers it too), so it
- * passes the rolls in.
+ * passes the rolls in. With no players in the party, Start turn is shown but does nothing, and its tip says why.
  */
 export function EncounterTracker({
   tracker,
@@ -63,6 +63,10 @@ export function EncounterTracker({
   const trackedSpells = reviewed.abilities.filter((a) => a.source === "Spellcasting" && (perDay[a.id] !== undefined || a.uses.kind === "recharge"));
   const suggested = suggestTemperament(reviewed.intScore);
   const moraleId = useId();
+  const noPlayers = tracker.roster.length === 0;
+  const startTipId = useId();
+  // Whether the tip on the locked Start turn button is showing.
+  const [startTipOpen, setStartTipOpen] = useState(false);
 
   function chooseConcentration(abilityId: string) {
     const ability = reviewed.abilities.find((a) => a.id === abilityId);
@@ -172,9 +176,35 @@ export function EncounterTracker({
           <span className="flex items-center">
             <Badge>Round {state.round}</Badge>
           </span>
-          <Button variant="primary" onClick={onStartTurn}>
-            Start turn
-          </Button>
+          {noPlayers ? (
+            // `aria-disabled`, not `disabled`: a disabled button gets no hover or focus, so it couldn't show its tip.
+            // Hover, focus or a tap (touch has no hover) shows the tip; moving away, blur or Escape hides it.
+            <span className="relative flex">
+              <Button
+                variant="primary"
+                aria-disabled="true"
+                aria-describedby={startTipId}
+                onMouseEnter={() => setStartTipOpen(true)}
+                onMouseLeave={() => setStartTipOpen(false)}
+                onFocus={() => setStartTipOpen(true)}
+                onBlur={() => setStartTipOpen(false)}
+                onClick={() => setStartTipOpen(true)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setStartTipOpen(false);
+                }}
+              >
+                Start turn
+              </Button>
+              {/* Always rendered, so screen readers get it as the button's description. */}
+              <span id={startTipId} role="tooltip" className={`absolute top-full right-0 mt-1 w-56 ${tooltipClass} ${startTipOpen ? "" : "hidden"}`}>
+                Start turn works once the party has at least one player
+              </span>
+            </span>
+          ) : (
+            <Button variant="primary" onClick={onStartTurn}>
+              Start turn
+            </Button>
+          )}
         </>
       }
     >

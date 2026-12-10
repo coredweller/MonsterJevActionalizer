@@ -4,7 +4,7 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 import { STORAGE_KEY } from "@/app/useTrackers";
-import { BRIARTHORN, TUNNEL_WASP, loadMonster, stored } from "./helpers";
+import { BRIARTHORN, TUNNEL_WASP, addPlayer, loadMonster, stored } from "./helpers";
 
 const statblock = (page: Page, name: string) => page.getByRole("article", { name: `${name} statblock` });
 /** A statblock section, found by its heading. */
@@ -19,6 +19,8 @@ async function levelThornwardHex(page: Page) {
 
 test("a legendary monster's statblock shows its reminders from round 1, with a legendary counter that survives a reload", async ({ page }) => {
   await loadMonster(page, BRIARTHORN, "Briarthorn Hag", levelThornwardHex);
+  // Start turn and the Battlefield are locked until the party has a player.
+  await addPlayer(page, "Ann");
   const legendary = section(page, "Briarthorn Hag", "Legendary Actions");
   const reactions = section(page, "Briarthorn Hag", "Reactions");
 

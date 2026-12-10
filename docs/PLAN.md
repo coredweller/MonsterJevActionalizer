@@ -218,6 +218,13 @@ A turn with no action and no targets has no result lines, only the note. Turn-le
 
 **Start tracker** creates the tracker with that party, and **Back to review** returns to the review screen. The review's confirm button reads **Continue to party**. Players are copied with their ids kept, as Duplicate already does, so a player in two monsters' parties is the same player. The step is always shown, even for the first monster when "No players yet" is the only option. Duplicate doesn't show the step, since it already copies the party.
 
+**With no players in the party**, the Party panel is where to start, and the turn planner waits for it:
+- The Party panel is ringed in blue, with a "Start here: add the players <monster> is fighting" line above "No players yet".
+- Players this turn, and the column with Battlefield, Recommendation and Turn Log, are greyed out and `inert` (no clicks, no Tab, hidden from screen readers). Each has a line over it saying why: "Add a player in the Party panel first." (below `xl`: "Open Trackers and add a player first.") and "Recommendations need at least one player to target."
+- The monster panel stays usable, but its Start turn button is greyed out and does nothing. Hover, keyboard focus or a tap shows "Start turn works once the party has at least one player". It's `aria-disabled` rather than disabled, so it can still take focus and show the tip.
+- Below `xl`, where the Party panel is in the drawer, the header's Trackers button is ringed with a dot, and screen readers hear "The party has no players yet. Add them in the Party panel."
+- Everything unlocks as soon as the first player is added.
+
 **Where the form sits:** the per-turn player fields are their own "Players this turn" column. Allies, terrain, DM notes and Recommend form a "Battlefield" panel directly above the recommendation it produces. On a tablet the statblock fills the left and the two stack on the right.
 
 **Player rows** are collapsible. The first line always shows the name and AC, then HP, cover and "hit you". Open adds the zone as a one-tap strip with exact feet at its end, conditions as a "Pick one" dropdown whose picks become removable chips (three columns of two beside it, one colour per condition), and "with" toggles.

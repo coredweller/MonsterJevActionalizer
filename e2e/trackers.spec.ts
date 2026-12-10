@@ -2,7 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { STORAGE_KEY } from "@/app/useTrackers";
 import { StoreSchema } from "@/lib/encounter/storage";
-import { MAESTRO, TUNNEL_WASP, loadMonster, stored } from "./helpers";
+import { MAESTRO, TUNNEL_WASP, addPlayer, loadMonster, stored } from "./helpers";
 
 const sidebar = (page: Page) => page.getByRole("complementary", { name: "Trackers" });
 
@@ -20,6 +20,8 @@ async function savedNames(page: Page): Promise<string[]> {
 
 test("duplicating a damaged tracker gives a fresh, selected copy and leaves the original alone", async ({ page }) => {
   await loadMonster(page, MAESTRO, "Maestro Drazzuk");
+  // Start turn and the Battlefield are locked until the party has a player.
+  await addPlayer(page, "Ann");
   await page.getByLabel("HP", { exact: true }).fill("100");
   await page.getByRole("button", { name: "Level 3: use one" }).click();
   await page.getByRole("button", { name: "Start turn" }).click();
@@ -127,6 +129,54 @@ test.describe("at tablet width", () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `no horizontal scroll at ${width}px`).toBe(true);
     }
   });
+
+  test("with no players, the drawer button points to the party", async ({ page }) => {
+    await loadMonster(page, MAESTRO, "Maestro Drazzuk");
+    const toggle = page.getByRole("button", { name: "Trackers", exact: true });
+    await expect(toggle).toHaveAccessibleDescription("The party has no players yet. Add them in the Party panel.");
+    await expect(page.getByText("Open Trackers and add a player first.")).toBeVisible();
+
+    await toggle.click();
+    await addPlayer(page, "Ann");
+    await expect(toggle).toHaveAccessibleDescription("");
+    await expect(page.getByText("Open Trackers and add a player first.")).toHaveCount(0);
+  });
+});
+
+test("with no players, the Party panel is the starting point and the turn planner waits", async ({ page }) => {
+  await loadMonster(page, MAESTRO, "Maestro Drazzuk");
+  const party = sidebar(page).getByRole("region", { name: "Party" });
+  const locked = page.locator("[inert]");
+  const startTurn = page.getByRole("button", { name: "Start turn" });
+  const startTip = page.getByRole("tooltip").filter({ hasText: "Start turn works once the party has at least one player" });
+
+  await expect(party.getByText("Start here: add the players Maestro Drazzuk is fighting.")).toBeVisible();
+  // Players this turn, and the Battlefield column with the recommendation and turn log, can't be reached.
+  await expect(locked.filter({ hasText: "Players this turn" })).toHaveCount(1);
+  await expect(locked.filter({ hasText: "Battlefield" })).toHaveCount(1);
+  await expect(page.getByText("Add a player in the Party panel first.")).toBeVisible();
+  await expect(page.getByText("Recommendations need at least one player to target.")).toBeVisible();
+
+  // Start turn is shown but does nothing; hover and keyboard focus say why.
+  await expect(startTurn).toHaveAttribute("aria-disabled", "true");
+  await expect(startTip).toBeHidden();
+  await startTurn.hover();
+  await expect(startTip).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expect(startTip).toBeHidden();
+  await startTurn.focus();
+  await expect(startTip).toBeVisible();
+  // Forced: Playwright won't click an aria-disabled button, but a DM can, and it must not start a turn.
+  await startTurn.click({ force: true });
+  await expect(page.getByText("Round 1", { exact: true })).toBeVisible();
+
+  await addPlayer(page, "Ann");
+  await expect(party.getByText(/^Start here/)).toHaveCount(0);
+  await expect(locked).toHaveCount(0);
+  await expect(page.getByText("Add a player in the Party panel first.")).toHaveCount(0);
+  await expect(startTurn).not.toHaveAttribute("aria-disabled");
+  await startTurn.click();
+  await expect(page.getByText("Round 2", { exact: true })).toBeVisible();
 });
 
 test("the party is edited in the sidebar; players this turn and the battlefield are their own panels", async ({ page }) => {
@@ -207,6 +257,8 @@ test("the party is edited in the sidebar; players this turn and the battlefield 
 
 test("each battlefield option explains itself in a tooltip", async ({ page }) => {
   await loadMonster(page, MAESTRO, "Maestro Drazzuk");
+  // Start turn and the Battlefield are locked until the party has a player.
+  await addPlayer(page, "Ann");
   const battlefield = page.getByRole("region", { name: "Battlefield" });
   for (const name of ["Allies", "Difficult terrain", "Chokepoint", "Escape route", "No flying", "DM notes"]) {
     await expect(battlefield.getByRole("button", { name: `About ${name}` })).toBeVisible();
@@ -238,6 +290,8 @@ test("each battlefield option explains itself in a tooltip", async ({ page }) =>
 
 test("allies are a stepper and terrain flags are toggle chips", async ({ page }) => {
   await loadMonster(page, MAESTRO, "Maestro Drazzuk");
+  // Start turn and the Battlefield are locked until the party has a player.
+  await addPlayer(page, "Ann");
   const battlefield = page.getByRole("region", { name: "Battlefield" });
   const allies = battlefield.getByRole("group", { name: "Allies" });
 

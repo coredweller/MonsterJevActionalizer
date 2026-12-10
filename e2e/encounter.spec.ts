@@ -10,7 +10,7 @@ import { apply, blankSituation, defaultPlayerTurn, suggestTemperament } from "@/
 import type { Recommendation } from "@/lib/decide/types";
 import { StoreSchema, serialize } from "@/lib/encounter/storage";
 import { buildLegalOptions } from "@/lib/monster/options";
-import { MAESTRO, loadMonster, stored } from "./helpers";
+import { MAESTRO, addPlayer, loadMonster, stored } from "./helpers";
 
 async function savedStore(page: Page) {
   const text = await stored(page, STORAGE_KEY);
@@ -242,6 +242,8 @@ test("a Multiattack's attacks are assigned to players one by one, and the log na
 
 test("settings are saved, survive a reload, and manual recharge skips the roll", async ({ page }) => {
   await loadMonster(page, MAESTRO, "Maestro Drazzuk");
+  // Start turn and the Battlefield are locked until the party has a player.
+  await addPlayer(page, "Ann");
   const int = (await savedStore(page)).trackers[0]?.reviewed.intScore;
   if (int === undefined) throw new Error("no tracker saved");
   const suggested = suggestTemperament(int);

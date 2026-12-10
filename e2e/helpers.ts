@@ -21,3 +21,11 @@ export async function loadMonster(page: Page, file: string, name: string, review
   await expect(page.getByRole("heading", { name })).toBeVisible();
   await expect.poll(() => stored(page, STORAGE_KEY)).toContain(name);
 }
+
+/** Adds a player in the sidebar's Party panel. The turn planner stays locked until the party has one. */
+export async function addPlayer(page: Page, name: string) {
+  const party = page.getByRole("complementary", { name: "Trackers" }).getByRole("region", { name: "Party" });
+  await party.getByRole("button", { name: "Add player" }).click();
+  await party.getByLabel("Name").fill(name);
+  await party.getByRole("button", { name: "Done" }).click();
+}

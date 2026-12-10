@@ -100,6 +100,9 @@ export default function Home() {
   const latestRequest = useRef(0);
   const [turnStart, setTurnStart] = useState<TurnStart | null>(null);
   const loading = flow !== null || (loaded && trackers.length === 0);
+  // The selected tracker has no players, so its turn planner is locked and the Party panel is where to start.
+  const partyEmpty = !loading && selected !== null && selected.roster.length === 0;
+  const partyHintId = useId();
   const current: LoadFlow = flow ?? { step: "load" };
   const shown = decision !== null && decision.trackerId === selected?.id ? decision : null;
 
@@ -192,15 +195,23 @@ export default function Home() {
     <div className="flex min-h-screen flex-col">
       <header className="flex items-center justify-between bg-linear-to-r from-rose-700 via-violet-700 to-blue-700 px-4 py-3 text-white shadow">
         <h1 className="text-lg font-bold tracking-wide">Monster Turn Advisor</h1>
+        {/* With an empty party it's ringed, with a dot, since below xl the Party panel is in the drawer it opens. */}
         <button
           type="button"
-          className="min-h-11 rounded-md border border-white/60 px-3 text-sm font-semibold hover:bg-white/10 xl:hidden"
+          className={`inline-flex min-h-11 items-center gap-2 rounded-md border border-white/60 px-3 text-sm font-semibold hover:bg-white/10 xl:hidden ${partyEmpty ? "ring-2 ring-white ring-offset-2 ring-offset-blue-700" : ""}`}
           aria-expanded={drawerOpen}
           aria-controls={sidebarId}
+          aria-describedby={partyEmpty ? partyHintId : undefined}
           onClick={() => setDrawerOpen((open) => !open)}
         >
           Trackers
+          {partyEmpty && <span aria-hidden="true" className="size-2 rounded-full bg-amber-400" />}
         </button>
+        {partyEmpty && (
+          <span id={partyHintId} className="sr-only">
+            The party has no players yet. Add them in the Party panel.
+          </span>
+        )}
       </header>
 
       {storageWarning && (
@@ -236,6 +247,7 @@ export default function Home() {
           {!loading && selected && (
             <PartyRoster
               key={selected.id}
+              monsterName={selected.name}
               roster={selected.roster}
               onChange={(roster) => upsert({ ...selected, roster, situation: syncSituation(selected.situation, roster) })}
               groups={groups}

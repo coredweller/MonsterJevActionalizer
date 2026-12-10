@@ -8,8 +8,10 @@ type Variant = "primary" | "secondary" | "danger" | "ghost";
 // Colours come from the surrounding accent (`--accent*` in app/globals.css), so a button takes its column's colour.
 // Borders use `--accent` (4.9:1 or more on white for every accent) and red-700, for the 3:1 WCAG 1.4.11 asks of a
 // control's boundary. Disabled controls are exempt, so a disabled secondary keeps a faint border to look disabled.
+// A primary with `aria-disabled` looks disabled too: it stays focusable and hoverable, so it can show a tip saying why.
 const VARIANTS: Record<Variant, string> = {
-  primary: "bg-(--accent) text-white shadow-sm hover:bg-(--accent-strong) disabled:bg-stone-300 disabled:text-stone-600 disabled:shadow-none",
+  primary:
+    "bg-(--accent) text-white shadow-sm hover:bg-(--accent-strong) disabled:bg-stone-300 disabled:text-stone-600 disabled:shadow-none aria-disabled:bg-stone-300 aria-disabled:text-stone-600 aria-disabled:shadow-none aria-disabled:hover:bg-stone-300",
   secondary: "border border-(--accent) bg-white text-(--accent-strong) hover:bg-(--accent-soft) disabled:border-stone-300 disabled:text-stone-400",
   danger: "border border-red-700 bg-white text-red-700 hover:bg-red-50",
   ghost: "text-(--accent-strong) hover:bg-(--accent-soft)",
@@ -19,7 +21,7 @@ export function Button({ variant = "secondary", className = "", ...props }: Butt
   return (
     <button
       type="button"
-      className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-md px-3 text-sm font-semibold disabled:cursor-not-allowed ${VARIANTS[variant]} ${className}`}
+      className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-md px-3 text-sm font-semibold disabled:cursor-not-allowed aria-disabled:cursor-not-allowed ${VARIANTS[variant]} ${className}`}
       {...props}
     />
   );
