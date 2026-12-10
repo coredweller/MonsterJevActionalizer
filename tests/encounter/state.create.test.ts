@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createTracker, suggestTemperament } from "@/lib/encounter/state";
-import { TrackerSchema } from "@/lib/encounter/types";
+import { createTracker, defaultPlayerTurn, suggestTemperament } from "@/lib/encounter/state";
+import { TrackerSchema, type Player } from "@/lib/encounter/types";
 import { ability, handReviewed, slots } from "../helpers/reviewed";
 
 const NOW = "2026-10-03T12:00:00.000Z";
@@ -55,6 +55,18 @@ describe("createTracker", () => {
     const t = createTracker(handReviewed("BriarthornHag", [lr]), "t1", NOW);
     expect(t.state.perDay).toEqual({});
     expect(t.state.legendaryResistanceLeft).toBe(3);
+  });
+
+  it("starts with a given party, ids kept, and a default situation row per player", () => {
+    const party: Player[] = [
+      { id: "p1", name: "Ann", role: "melee", class: "Fighter", ac: 18 },
+      { id: "p2", name: "Bo", role: "caster", class: "Wizard" },
+    ];
+    const t = createTracker(reviewed, "t1", NOW, party);
+    expect(t.roster).toEqual(party);
+    expect(t.roster).not.toBe(party);
+    expect(t.situation.players).toEqual([defaultPlayerTurn("p1"), defaultPlayerTurn("p2")]);
+    expect(TrackerSchema.safeParse(t).success).toBe(true);
   });
 
   it("never invents Legendary Resistance", () => {

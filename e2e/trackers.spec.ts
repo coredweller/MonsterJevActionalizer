@@ -2,7 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { STORAGE_KEY } from "@/app/useTrackers";
 import { StoreSchema } from "@/lib/encounter/storage";
-import { MAESTRO, loadMonster, stored } from "./helpers";
+import { MAESTRO, TUNNEL_WASP, loadMonster, stored } from "./helpers";
 
 const sidebar = (page: Page) => page.getByRole("complementary", { name: "Trackers" });
 
@@ -313,4 +313,76 @@ test("the trackers and party lists show five rows, then scroll", async ({ page }
   for (let i = 0; i < 5; i++) await sidebar(page).getByRole("button", { name: /^Duplicate/ }).click();
   await showAll(page).click();
   await expectFiveThenScroll(sidebar(page).getByRole("list").first());
+});
+
+/** Adds the Tunnel Wasp from the sidebar's Add monster, up to the step after the review. */
+async function addTunnelWasp(page: Page) {
+  await sidebar(page).getByRole("button", { name: "Add monster" }).click();
+  await page.getByLabel("Upload a statblock JSON").setInputFiles(TUNNEL_WASP);
+  await page.getByRole("button", { name: "Check monster" }).click();
+  await page.getByRole("button", { name: "Continue to review" }).click();
+  await page.getByRole("button", { name: "Continue to party" }).click();
+}
+
+test("a party saved as a group can start a new monster's party", async ({ page }) => {
+  await loadMonster(page, MAESTRO, "Maestro Drazzuk");
+  const party = sidebar(page).getByRole("region", { name: "Party" });
+  await expect(party.getByRole("button", { name: "Save as group" })).toBeDisabled();
+
+  await party.getByRole("button", { name: "Add player" }).click();
+  await party.getByLabel("Name").fill("Ann");
+  await party.getByRole("button", { name: "Done" }).click();
+  await party.getByRole("button", { name: "Save as group" }).click();
+  await party.getByLabel("Group name").fill("The Wardens");
+  await party.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(party.getByRole("status")).toHaveText("Saved as The Wardens.");
+
+  // A second player stays on Maestro's party only: the group is a copy.
+  await party.getByRole("button", { name: "Add player" }).click();
+  await party.getByLabel("Name").fill("Bo");
+  await party.getByRole("button", { name: "Done" }).click();
+
+  await addTunnelWasp(page);
+  const picker = page.getByRole("region", { name: "Who is Tunnel Wasp fighting?" });
+  await expect(picker.getByRole("radio", { name: /Same party as Maestro Drazzuk/ })).toBeChecked();
+  await expect(picker.getByRole("radio", { name: /Same party as Maestro Drazzuk/ })).toHaveAccessibleName(/Ann, Bo/);
+
+  // Back keeps the flow, and confirming again returns to the step.
+  await picker.getByRole("button", { name: "Back to review" }).click();
+  await page.getByRole("button", { name: "Continue to party" }).click();
+
+  await picker.getByRole("radio", { name: /The Wardens/ }).check();
+  await picker.getByRole("button", { name: "Start tracker" }).click();
+
+  await expect(page.getByRole("heading", { name: "Tunnel Wasp", exact: true })).toBeVisible();
+  await expect(party.getByText("Ann")).toBeVisible();
+  await expect(party.getByText("Bo")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Players this turn" }).getByText("Ann")).toBeVisible();
+  await expect
+    .poll(async () => {
+      const text = await stored(page, STORAGE_KEY);
+      return text === null ? [] : StoreSchema.parse(JSON.parse(text)).groups.map((g) => [g.name, g.players.map((p) => p.name)]);
+    })
+    .toEqual([["The Wardens", ["Ann"]]]);
+});
+
+test("a saved group is deleted from the party step, after the DM confirms", async ({ page }) => {
+  await loadMonster(page, MAESTRO, "Maestro Drazzuk");
+  const party = sidebar(page).getByRole("region", { name: "Party" });
+  await party.getByRole("button", { name: "Add player" }).click();
+  await party.getByRole("button", { name: "Done" }).click();
+  await party.getByRole("button", { name: "Save as group" }).click();
+  await party.getByLabel("Group name").fill("Pregens");
+  await party.getByRole("button", { name: "Save", exact: true }).click();
+
+  await addTunnelWasp(page);
+  const picker = page.getByRole("region", { name: "Who is Tunnel Wasp fighting?" });
+  page.once("dialog", (dialog) => void dialog.accept());
+  await picker.getByRole("button", { name: "Delete group Pregens" }).click();
+  await expect(picker.getByRole("radio", { name: /Pregens/ })).toHaveCount(0);
+
+  await picker.getByRole("radio", { name: /No players yet/ }).check();
+  await picker.getByRole("button", { name: "Start tracker" }).click();
+  await expect(page.getByRole("heading", { name: "Tunnel Wasp", exact: true })).toBeVisible();
+  await expect(party.getByText("No players yet.")).toBeVisible();
 });

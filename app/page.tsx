@@ -4,6 +4,7 @@ import { useId, useRef, useState } from "react";
 import { EncounterTracker } from "@/components/EncounterTracker";
 import { FixScreen } from "@/components/FixScreen";
 import { MonsterLoader } from "@/components/MonsterLoader";
+import { PartyPicker } from "@/components/PartyPicker";
 import { PartyRoster } from "@/components/PartyRoster";
 import { RecommendationCard } from "@/components/RecommendationCard";
 import { ReviewScreen } from "@/components/ReviewScreen";
@@ -13,7 +14,7 @@ import { TurnLog } from "@/components/TurnLog";
 import { Panel } from "@/components/ui";
 import { type BlockedRecommendation, type DecideRequest, DecideResponseSchema, type Recommendation } from "@/lib/decide/types";
 import { type RechargeRoll, createTracker, duplicate, startTurn, syncSituation, turnTaken } from "@/lib/encounter/state";
-import type { Situation, Tracker } from "@/lib/encounter/types";
+import type { Player, Situation, Tracker } from "@/lib/encounter/types";
 import { errorText, log } from "@/lib/log";
 import { extractAbilities, type ReviewDraft } from "@/lib/monster/extract";
 import type { NormalizeResult } from "@/lib/monster/normalize";
@@ -23,7 +24,8 @@ import { useTrackers } from "./useTrackers";
 type LoadFlow =
   | { step: "load" }
   | { step: "fix"; result: NormalizeResult }
-  | { step: "review"; draft: ReviewDraft; result: NormalizeResult };
+  | { step: "review"; draft: ReviewDraft; result: NormalizeResult }
+  | { step: "party"; reviewed: ReviewedMonster; result: NormalizeResult };
 
 /** Which decision model answered, how long it took and what it used, for the debug footer. */
 interface DecisionModelMeta {
@@ -86,7 +88,7 @@ async function requestDecision(tracker: Tracker, situation: Situation): Promise<
 }
 
 export default function Home() {
-  const { loaded, trackers, selected, select, upsert, remove, storageWarning, dismissWarning } = useTrackers();
+  const { loaded, trackers, selected, select, upsert, remove, groups, saveGroup, deleteGroup, storageWarning, dismissWarning } = useTrackers();
   const [flow, setFlow] = useState<LoadFlow | null>(null);
   // The tracker drawer below the xl breakpoint; from xl up the sidebar is always shown.
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -101,11 +103,17 @@ export default function Home() {
   const current: LoadFlow = flow ?? { step: "load" };
   const shown = decision !== null && decision.trackerId === selected?.id ? decision : null;
 
-  function onConfirmed(reviewed: ReviewedMonster) {
-    const tracker = createTracker(reviewed, crypto.randomUUID(), new Date().toISOString());
+  function startTracker(reviewed: ReviewedMonster, roster: readonly Player[]) {
+    const tracker = createTracker(reviewed, crypto.randomUUID(), new Date().toISOString(), roster);
     upsert(tracker);
     select(tracker.id);
     setFlow(null);
+  }
+
+  /** Back from the party step to the review, keeping the DM's review edits. */
+  function backToReview(reviewed: ReviewedMonster, result: NormalizeResult) {
+    const { confirmedAt: _confirmedAt, ...draft } = reviewed;
+    setFlow({ step: "review", draft, result });
   }
 
   function onSelected(id: string) {
@@ -230,6 +238,8 @@ export default function Home() {
               key={selected.id}
               roster={selected.roster}
               onChange={(roster) => upsert({ ...selected, roster, situation: syncSituation(selected.situation, roster) })}
+              groups={groups}
+              onSaveGroup={(name) => saveGroup(name, selected.roster)}
             />
           )}
         </TrackerSidebar>
@@ -251,7 +261,22 @@ export default function Home() {
               />
             )}
             {current.step === "review" && (
-              <ReviewScreen draft={current.draft} onConfirm={onConfirmed} onBack={() => setFlow({ step: "fix", result: current.result })} />
+              <ReviewScreen
+                draft={current.draft}
+                onConfirm={(reviewed) => setFlow({ step: "party", reviewed, result: current.result })}
+                onBack={() => setFlow({ step: "fix", result: current.result })}
+              />
+            )}
+            {current.step === "party" && (
+              // `selected` is still the tracker that was selected when Add monster was pressed: the load flow never changes it.
+              <PartyPicker
+                monsterName={current.reviewed.monster.body.CharacterName}
+                sameAs={selected && { name: selected.name, roster: selected.roster }}
+                groups={groups}
+                onDeleteGroup={deleteGroup}
+                onStart={(roster) => startTracker(current.reviewed, roster)}
+                onBack={() => backToReview(current.reviewed, current.result)}
+              />
             )}
           </div>
         ) : (

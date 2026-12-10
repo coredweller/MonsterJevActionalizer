@@ -6,11 +6,18 @@ import { ability, handReviewed } from "../helpers/reviewed";
 const tracker = createTracker(handReviewed("TunnelWasp", [ability({ id: "act_sting", name: "Sting" })]), "t1", "2026-10-03T00:00:00.000Z");
 
 describe("storage", () => {
-  it("round-trips a store through serialize and parse", () => {
-    const store = { version: 1 as const, selectedId: "t1", trackers: [tracker] };
+  it("round-trips a store, saved player groups included, through serialize and parse", () => {
+    const groups = [{ id: "g1", name: "The Wardens", players: [{ id: "p1", name: "Ann", role: "melee" as const, class: "Fighter", ac: 18 }] }];
+    const store = { version: 1 as const, selectedId: "t1", trackers: [tracker], groups };
     const result = parse(serialize(store));
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.store).toEqual(store);
+  });
+
+  it("loads an older save without player groups as having none", () => {
+    const result = parse(JSON.stringify({ version: 1, selectedId: "t1", trackers: [tracker] }));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.store.groups).toEqual([]);
   });
 
   it("loads an older save's log entry, dropping its turn-level result and Effect, and starting it with no rolls or conditions", () => {
@@ -47,6 +54,6 @@ describe("storage", () => {
     ["schema-invalid data", JSON.stringify({ version: 1, selectedId: null, trackers: [{ id: "x" }] })],
   ])("returns { ok: false, empty, raw } for %s", (_, text) => {
     const result = parse(text);
-    expect(result).toEqual({ ok: false, empty: { version: 1, selectedId: null, trackers: [] }, raw: text });
+    expect(result).toEqual({ ok: false, empty: { version: 1, selectedId: null, trackers: [], groups: [] }, raw: text });
   });
 });

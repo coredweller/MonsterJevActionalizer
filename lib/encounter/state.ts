@@ -203,14 +203,15 @@ export function defaultSettings(reviewed: ReviewedMonster): Settings {
   return { temperament: suggestTemperament(reviewed.intScore), morale: DEFAULT_MORALE, rechargeMode: "auto" };
 }
 
-export function createTracker(reviewed: ReviewedMonster, id: string, now: string): Tracker {
+/** A new tracker at round 1 with full resources. `roster` is its starting party, copied with ids kept, each with a default situation row. */
+export function createTracker(reviewed: ReviewedMonster, id: string, now: string, roster: readonly Player[] = []): Tracker {
   return {
     id,
     name: reviewed.monster.body.CharacterName,
     reviewed,
     state: freshState(reviewed),
-    roster: [],
-    situation: blankSituation(),
+    roster: [...roster],
+    situation: syncSituation(blankSituation(), roster),
     log: [],
     settings: defaultSettings(reviewed),
     createdAt: now,

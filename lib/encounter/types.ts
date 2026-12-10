@@ -59,6 +59,14 @@ export const PlayerSchema = z.object({
 });
 export type Player = z.infer<typeof PlayerSchema>;
 
+/** A named copy of a party, saved so a new monster can start with it. Never linked to a tracker. */
+export const PlayerGroupSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().trim().min(1),
+  players: z.array(PlayerSchema).min(1),
+});
+export type PlayerGroup = z.infer<typeof PlayerGroupSchema>;
+
 export const ZoneSchema = z.enum(["engaged", "near", "far", "veryFar"]);
 export type Zone = z.infer<typeof ZoneSchema>;
 

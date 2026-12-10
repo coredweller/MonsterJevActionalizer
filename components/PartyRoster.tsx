@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { PlayerSchema, type Player } from "@/lib/encounter/types";
+import { useState, type FormEvent } from "react";
+import { groupNamed } from "@/lib/encounter/groups";
+import { PlayerSchema, type Player, type PlayerGroup } from "@/lib/encounter/types";
 import { Button, NumberField, Panel, inputClass, labelClass } from "./ui";
 
 const RoleSchema = PlayerSchema.shape.role;
@@ -13,15 +14,45 @@ function describePlayer(player: Player): string {
   return [ROLE_LABEL[player.role], player.class, player.ac === undefined ? "" : `AC ${player.ac}`].filter((part) => part !== "").join(" · ");
 }
 
+interface PartyRosterProps {
+  readonly roster: readonly Player[];
+  readonly onChange: (roster: Player[]) => void;
+  /** The saved player groups, so saving under a name already used can ask before replacing it. */
+  readonly groups: readonly PlayerGroup[];
+  /** Saves the roster as the group `name`. Called only with a non-blank name, and after the DM agrees to any replacement. */
+  readonly onSaveGroup: (name: string) => void;
+}
+
 /**
  * The tracker's party roster, in the sidebar under the trackers. Each player is a one-line summary;
  * Edit opens their fields in place, one player at a time. Controlled: every edit emits the whole new
  * roster, which the caller saves on the tracker. Removing a player asks first, then drops their
- * situation row when the situation is next synced with the roster (`syncSituation`).
+ * situation row when the situation is next synced with the roster (`syncSituation`). Save as group opens
+ * a name field in place; a name already saved asks before replacing that group.
  */
-export function PartyRoster({ roster, onChange }: { roster: readonly Player[]; onChange: (roster: Player[]) => void }) {
+export function PartyRoster({ roster, onChange, groups, onSaveGroup }: PartyRosterProps) {
   // The player whose fields are open, or null. An id no longer in the roster opens nothing.
   const [editingId, setEditingId] = useState<string | null>(null);
+  // The group name being typed while Save as group is open, or null when it's closed.
+  const [groupName, setGroupName] = useState<string | null>(null);
+  // The last group saved from here, shown until the next save is started.
+  const [savedAs, setSavedAs] = useState<string | null>(null);
+
+  function openSave() {
+    setGroupName("");
+    setSavedAs(null);
+  }
+
+  function save(e: FormEvent) {
+    e.preventDefault();
+    const name = (groupName ?? "").trim();
+    if (name === "") return;
+    const existing = groupNamed(groups, name);
+    if (existing && !window.confirm(`Replace the saved group "${existing.name}" with this party?`)) return;
+    onSaveGroup(name);
+    setGroupName(null);
+    setSavedAs(name);
+  }
 
   function update(next: Player) {
     onChange(roster.map((p) => (p.id === next.id ? next : p)));
@@ -46,8 +77,37 @@ export function PartyRoster({ roster, onChange }: { roster: readonly Player[]; o
   }
 
   return (
-    <Panel title="Party" accent="party">
+    <Panel
+      title="Party"
+      accent="party"
+      actions={
+        groupName === null && (
+          <Button onClick={openSave} disabled={roster.length === 0}>
+            Save as group
+          </Button>
+        )
+      }
+    >
       <div className="space-y-2">
+        {groupName !== null && (
+          <form onSubmit={save} className="space-y-2 rounded-md border border-(--accent) bg-(--accent-soft) p-2">
+            <label className={labelClass}>
+              Group name
+              <input className={inputClass} value={groupName} onChange={(e) => setGroupName(e.target.value)} autoFocus />
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <Button onClick={() => setGroupName(null)}>Cancel</Button>
+              <Button type="submit" variant="primary" disabled={groupName.trim() === ""}>
+                Save
+              </Button>
+            </div>
+          </form>
+        )}
+        {savedAs !== null && (
+          <p role="status" className="text-sm text-stone-600">
+            Saved as {savedAs}.
+          </p>
+        )}
         {roster.length === 0 ? (
           <p className="text-sm text-stone-500">No players yet.</p>
         ) : (

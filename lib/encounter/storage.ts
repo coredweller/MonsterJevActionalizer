@@ -3,16 +3,18 @@
  * calls themselves live in app/useTrackers.ts.
  */
 import { z } from "zod";
-import { TrackerSchema } from "./types";
+import { PlayerGroupSchema, TrackerSchema } from "./types";
 
 export const StoreSchema = z.object({
   version: z.literal(1),
   selectedId: z.string().nullable(),
   trackers: z.array(TrackerSchema),
+  /** Saves from before player groups have no list, and load with none. */
+  groups: z.array(PlayerGroupSchema).default([]),
 });
 export type Store = z.infer<typeof StoreSchema>;
 
-export const EMPTY_STORE: Store = Object.freeze({ version: 1, selectedId: null, trackers: [] }) as Store;
+export const EMPTY_STORE: Store = Object.freeze({ version: 1, selectedId: null, trackers: [], groups: [] }) as Store;
 
 export type ParseResult = { ok: true; store: Store } | { ok: false; empty: Store; raw: string };
 
@@ -34,5 +36,5 @@ export function parse(text: string | null): ParseResult {
 }
 
 function emptyStore(): Store {
-  return { version: 1, selectedId: null, trackers: [] };
+  return { version: 1, selectedId: null, trackers: [], groups: [] };
 }

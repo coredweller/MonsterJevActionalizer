@@ -52,8 +52,9 @@ lib/monster/
   options.ts                – legal candidates for this turn
 lib/encounter/
   types.ts                  – zod schemas + inferred types for Tracker, EncounterState, Situation, TurnLog…
-  state.ts                  – reducers: create, duplicate, startTurn, apply, recordResult, manual edits
-  storage.ts                – pure serialize/parse of saved trackers (zod-validated, empty default on bad data);
+  state.ts                  – reducers: create (with a starting party), duplicate, startTurn, apply, recordResult, manual edits
+  groups.ts                 – saved player groups: save (replacing one of the same name), find by name, delete
+  storage.ts                – pure serialize/parse of saved trackers and player groups (zod-validated, empty default on bad data);
                               the localStorage calls themselves live in app/useTrackers.ts, wrapped in try/catch
 lib/decide/
   constants.ts              – confidence and consistency thresholds as named constants
@@ -68,7 +69,7 @@ scripts/
   build-srd-spells.ts       – generates data/srd-spells.json from the SRD 5.1 (CC BY 4.0)
   record-jev.ts             – `npm run record:jev`: records one live Jev response per scenario into fixtures/jev/
 components/                 – TrackerSidebar, MonsterLoader, FixScreen, ReviewScreen, MonsterStatblock (shared by review
-                              and tracker), EncounterTracker, PartyRoster, SituationForm, PlayerRow, RecommendationCard, TurnLog
+                              and tracker), PartyPicker (the new-monster party step), EncounterTracker, PartyRoster, SituationForm, PlayerRow, RecommendationCard, TurnLog
 fixtures/
   monsters/                 – real monster JSONs supplied by the DM, plus two authored test monsters
                               (AshenWarpriest 2014, BriarthornHag 2024; see fixtures/monsters/README.md)
@@ -151,6 +152,8 @@ A tracker belongs to one monster. It holds:
 - the turn log
 - its settings
 
+Saved player groups (see Situation form) are kept in the same saved store as the trackers, under a `groups` list that defaults to empty, so older saves still load.
+
 **Duplicate** creates a copy ("Goblin 2") with the same statblock, roster and settings, and fresh state, situation and log.
 
 **Delete** removes a tracker, after the DM confirms.
@@ -203,6 +206,17 @@ A turn with no action and no targets has no result lines, only the note. Turn-le
 
 ## Situation form
 **Party roster** (saved per tracker, in the sidebar under the trackers): name, role (melee / ranged / caster / healer), class, and AC if known. Each player is a one-line summary; Edit opens their fields in place. Below `xl` the sidebar is a drawer, so on a tablet the party is one tap away.
+
+**Saved player groups:** a group is a named copy of a party (its players' name, role, class and AC), saved with the trackers in localStorage. Groups exist so a new monster can start with a party the DM has already typed in. They are copies: a tracker never links to a group, so editing a monster's party never changes a saved group, and editing a group never changes a monster's party.
+- **Save as group** sits in the Party panel's header. It opens a name field in place, with Save and Cancel. It saves the tracker's current roster as a group, keeping each player's id. A blank name is refused. If a group with that name already exists (case ignored), Save asks before replacing it, which is how a group gets updated: start from it, edit the party, save under the same name. Per-turn fields (zone, HP, conditions, cover) are never saved in a group.
+- An empty party can't be saved, so Save as group is disabled with no players.
+
+**Picking the party for a new monster** (Add monster): after the review, one more step asks "Who is <monster> fighting?" before the tracker is created. The options are radio cards:
+- **Same party as <the tracker that was selected when Add monster was pressed>**, listing its players. Picked by default.
+- One card per saved group, listing its players, with Delete (asks first).
+- **No players yet**, picked by default when no tracker was selected.
+
+**Start tracker** creates the tracker with that party, and **Back to review** returns to the review screen. The review's confirm button reads **Continue to party**. Players are copied with their ids kept, as Duplicate already does, so a player in two monsters' parties is the same player. The step is always shown, even for the first monster when "No players yet" is the only option. Duplicate doesn't show the step, since it already copies the party.
 
 **Where the form sits:** the per-turn player fields are their own "Players this turn" column. Allies, terrain, DM notes and Recommend form a "Battlefield" panel directly above the recommendation it produces. On a tablet the statblock fills the left and the two stack on the right.
 

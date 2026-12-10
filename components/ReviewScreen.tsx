@@ -347,7 +347,7 @@ export function ReviewScreen({
         <>
           <Button onClick={onBack}>Back</Button>
           <Button variant="primary" onClick={confirm} disabled={missingLevel.length > 0} aria-describedby={missingLevel.length > 0 ? "review-errors" : undefined}>
-            Confirm and create tracker
+            Continue to party
           </Button>
         </>
       }

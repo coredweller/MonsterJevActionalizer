@@ -5,15 +5,16 @@
  * unreadable data is kept under the `.corrupt` key and the app starts empty.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { deleteGroup as withoutGroup, saveGroup as withGroup } from "@/lib/encounter/groups";
 import { parse, serialize, type Store } from "@/lib/encounter/storage";
-import type { Tracker } from "@/lib/encounter/types";
+import type { Player, PlayerGroup, Tracker } from "@/lib/encounter/types";
 import { errorText, log } from "@/lib/log";
 
 export const STORAGE_KEY = "mja.v1.trackers";
 export const CORRUPT_KEY = "mja.v1.trackers.corrupt";
 
 function emptyStore(): Store {
-  return { version: 1, selectedId: null, trackers: [] };
+  return { version: 1, selectedId: null, trackers: [], groups: [] };
 }
 
 function load(): { store: Store; warning: string | null } {
@@ -45,6 +46,10 @@ export interface UseTrackers {
   select: (id: string | null) => void;
   upsert: (tracker: Tracker) => void;
   remove: (id: string) => void;
+  groups: PlayerGroup[];
+  /** Saves `roster` as the group `name`, replacing a group of that name. The caller asks the DM first. */
+  saveGroup: (name: string, roster: readonly Player[]) => void;
+  deleteGroup: (id: string) => void;
   storageWarning: string | null;
   dismissWarning: () => void;
 }
@@ -96,8 +101,16 @@ export function useTrackers(): UseTrackers {
     });
   }, []);
 
+  const saveGroup = useCallback((name: string, roster: readonly Player[]) => {
+    // The id is made outside the updater, so a re-run updater (React Strict Mode) saves the same group.
+    const id = crypto.randomUUID();
+    setStore((s) => ({ ...s, groups: withGroup(s.groups, name, roster, id) }));
+  }, []);
+
+  const deleteGroup = useCallback((id: string) => setStore((s) => ({ ...s, groups: withoutGroup(s.groups, id) })), []);
+
   const dismissWarning = useCallback(() => setStorageWarning(null), []);
 
   const selected = store.trackers.find((t) => t.id === store.selectedId) ?? null;
-  return { loaded, trackers: store.trackers, selected, select, upsert, remove, storageWarning, dismissWarning };
+  return { loaded, trackers: store.trackers, selected, select, upsert, remove, groups: store.groups, saveGroup, deleteGroup, storageWarning, dismissWarning };
 }
