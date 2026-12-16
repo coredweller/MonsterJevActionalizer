@@ -1,19 +1,39 @@
 {
   "CharacterName": "Fiddlebits",
   "Level": 11,
+  "Size": "",
   "Race": "Rock Gnome",
   "Class": "Artificer (Battle Smith)",
   "Alignment": "Chaotic Good",
   "HP": "88 (11d8 + 33)",
   "AC": 18,
+  "Initiative": "+2 (12)",
   "Speed": "25 ft.",
   "AbilityScores": {
-    "Strength": { "Score": 10, "Modifier": "+0" },
-    "Dexterity": { "Score": 14, "Modifier": "+2" },
-    "Constitution": { "Score": 16, "Modifier": "+3" },
-    "Intelligence": { "Score": 20, "Modifier": "+5" },
-    "Wisdom": { "Score": 12, "Modifier": "+1" },
-    "Charisma": { "Score": 10, "Modifier": "+0" }
+    "Strength": {
+      "Score": 10,
+      "Modifier": "+0"
+    },
+    "Dexterity": {
+      "Score": 14,
+      "Modifier": "+2"
+    },
+    "Constitution": {
+      "Score": 16,
+      "Modifier": "+3"
+    },
+    "Intelligence": {
+      "Score": 20,
+      "Modifier": "+5"
+    },
+    "Wisdom": {
+      "Score": 12,
+      "Modifier": "+1"
+    },
+    "Charisma": {
+      "Score": 10,
+      "Modifier": "+0"
+    }
   },
   "SavingThrows": {
     "Constitution": "+6",
@@ -26,8 +46,14 @@
     "Sleight of Hand": "+5",
     "Tinker’s Tools": "+10"
   },
+  "DamageVulnerabilities": "",
+  "DamageResistances": "",
+  "DamageImmunities": "",
+  "ConditionImmunities": "",
   "Senses": "Darkvision 60 ft., Passive Perception 14",
   "Languages": "Common, Gnomish, Dwarvish, Draconic",
+  "ChallengeRating": "11",
+  "ProficiencyBonus": "+4",
   "SpecialTraits": {
     "Gnome Cunning": "Advantage on all Intelligence, Wisdom, and Charisma saving throws against magic.",
     "Artificer Infusions": "Can infuse up to 6 non-magical items with magical properties. Maintains up to 4 infusions active at once.",
@@ -40,6 +66,8 @@
     "Lightning Launcher": "Ranged Spell Attack: +8 to hit, range 90 ft., one target. Hit: 11 (2d6 + 4) lightning damage.",
     "Steel Defender – Force-Empowered Rend": "Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 9 (1d8 + 2 + PB) force damage."
   },
+  "BonusActions": {},
+  "Reactions": {},
   "Equipment": {
     "Armor": "Enhanced Defense Half Plate (Infused, AC +1)",
     "Weapons": "Infused Rapier, Lightning Launcher (arm-mounted), Handaxe, Dagger",

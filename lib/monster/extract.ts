@@ -3,7 +3,7 @@
  * Anything it can't read stays as raw text with `parsed: "none"`; unknown spells are marked
  * unknown. Nothing is inferred beyond what the text says.
  */
-import type { Monster } from "./schema";
+import type { Monster, MythicTrait } from "./schema";
 import { lookupSpell, stripUsesSuffix } from "./spells";
 import type {
   Ability,
@@ -142,6 +142,7 @@ const ID_PREFIX: Record<AbilitySource, string> = {
   Reactions: "rea",
   SpecialTraits: "trt",
   LegendaryActions: "leg",
+  MythicActions: "myth",
   LairActions: "lair",
   Spellcasting: "spell",
 };
@@ -152,6 +153,8 @@ const SOURCE_CATEGORY: Record<AbilitySource, AbilityCategory> = {
   Reactions: "reaction",
   SpecialTraits: "passive",
   LegendaryActions: "legendary",
+  // Mythic actions are used as legendary actions once the mythic trait is active.
+  MythicActions: "legendary",
   LairActions: "lair",
   Spellcasting: "action",
 };
@@ -393,21 +396,33 @@ const isSpellcasting = (name: string) => /\bSpellcasting\b/i.test(name);
 
 // ---------------------------------------------------------------------------
 
+/** The mythic trait is one of the monster's traits; a blank one (no name) is none. */
+export function mythicTraitEntry(trait: MythicTrait): Record<string, string> {
+  return trait.Name.trim() === "" ? {} : { [trait.Name]: trait.Description };
+}
+
 export function extractAbilities(monster: Monster): ReviewDraft {
   const body = monster.body;
   const ids = new Ids();
   const abilities: Ability[] = [];
   let spellcasting: Spellcasting | undefined;
 
-  const sections: [AbilitySource, Record<string, string>][] = [["Actions", body.Actions]];
+  // Shared by both kinds; only the legendary-only fields below depend on the kind.
+  const sections: [AbilitySource, Record<string, string>][] = [
+    ["Actions", body.Actions],
+    ["BonusActions", body.BonusActions],
+    ["Reactions", body.Reactions],
+    ["SpecialTraits", body.SpecialTraits],
+  ];
   if (monster.kind === "legendary") {
     const b = monster.body;
-    sections.push(["BonusActions", b.BonusActions], ["Reactions", b.Reactions]);
-  }
-  sections.push(["SpecialTraits", body.SpecialTraits]);
-  if (monster.kind === "legendary") {
-    const b = monster.body;
-    sections.push(["SpecialTraits", b.LegendaryTraits], ["LegendaryActions", b.LegendaryActions.Options], ["LairActions", b.LairActions]);
+    sections.push(
+      ["SpecialTraits", b.LegendaryTraits],
+      ["SpecialTraits", mythicTraitEntry(b.MythicTrait)],
+      ["LegendaryActions", b.LegendaryActions.Options],
+      ["MythicActions", b.MythicActions.Options],
+      ["LairActions", b.LairActions],
+    );
   }
 
   for (const [source, entries] of sections) {

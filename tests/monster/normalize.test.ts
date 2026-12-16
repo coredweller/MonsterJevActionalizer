@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   CHANGE_KINDS,
   PB_BY_CR,
+  crFromFilename,
   editField,
   moveUnknownToNotes,
   normalize,
@@ -110,12 +111,14 @@ describe("normalize: one case per known drift", () => {
       "Nimble Escape": "The wasp can take the Disengage or Hide action as a bonus action on each of its turns.",
     };
     raw["Legendary Actions"] = { Sting: "The wasp makes one Sting attack.", Buzz: "The wasp moves half its speed." };
+    delete raw.ChallengeRating;
+    delete raw.ProficiencyBonus;
     const r = normalize(raw, { filename: "TunnelWasp.CR5.2014.json" });
     const out = fixed(r);
 
-    it("upgrades to the legendary template", () => {
+    it("is classified legendary, with no upgrade step", () => {
       expect(r.kind).toBe("legendary");
-      expect(kinds(r)).toContain("upgrade-legendary");
+      expect(CHANGE_KINDS).not.toContain("upgrade-legendary");
       expectValid(r);
     });
 
@@ -134,29 +137,165 @@ describe("normalize: one case per known drift", () => {
     });
 
     it("adds empty legendary sections without inventing Legendary Resistance", () => {
-      expect(out.BonusActions).toEqual({
-        "Nimble Escape": "The wasp can take the Disengage or Hide action as a bonus action on each of its turns.",
-      });
       expect(out.Reactions).toEqual({});
       expect(out.LairActions).toEqual({});
       expect(out.RegionalEffects).toEqual([]);
       expect(out.MythicTrait).toEqual({ Name: "", Description: "" });
+      expect(out.MythicActions).toEqual({ Description: "", Options: {} });
       expect(out.LegendaryTraits).toEqual({});
       expect(out.DamageResistances).toBe("");
       expect(out.DamageImmunities).toBe("");
       expect(out.ConditionImmunities).toBe("");
     });
 
-    it('moves "as a bonus action" traits into BonusActions', () => {
-      expect("Nimble Escape" in (out.SpecialTraits as Body)).toBe(false);
-      expect(kinds(r)).toContain("move-bonus-action");
-      expect(Object.keys(out.SpecialTraits as Body)).toEqual(["Burrow Ambusher", "Hive Alert", "Chitinous Plating"]);
+    it('leaves "as a bonus action" traits where they are', () => {
+      expect(CHANGE_KINDS).not.toContain("move-bonus-action");
+      expect(out.BonusActions).toEqual({});
+      expect(out.SpecialTraits).toEqual(raw.SpecialTraits);
+    });
+  });
+
+  describe("a general monster gets the same shared fields as a legendary one", () => {
+    const raw = body("TunnelWasp");
+    for (const key of ["Size", "Initiative", "DamageVulnerabilities", "DamageResistances", "DamageImmunities", "ConditionImmunities", "ChallengeRating", "ProficiencyBonus", "BonusActions", "Reactions"])
+      delete raw[key];
+    const r = normalize(raw, { filename: "TunnelWasp.CR5.2014.json" });
+    const out = fixed(r);
+
+    it("stays general and validates", () => {
+      expect(r.kind).toBe("general");
+      expectValid(r);
+    });
+
+    it("fills blank shared sections and defenses, never the legendary-only ones", () => {
+      expect(out.Size).toBe("");
+      expect(out.DamageVulnerabilities).toBe("");
+      expect(out.DamageResistances).toBe("");
+      expect(out.DamageImmunities).toBe("");
+      expect(out.ConditionImmunities).toBe("");
+      expect(out.BonusActions).toEqual({});
+      expect(out.Reactions).toEqual({});
+      for (const key of ["LegendaryTraits", "LegendaryActions", "MythicTrait", "MythicActions", "LairActions", "RegionalEffects"]) expect(key in out).toBe(false);
+    });
+
+    it("fills ChallengeRating from the filename and derives ProficiencyBonus", () => {
+      expect(out.ChallengeRating).toBe("5");
+      expect(out.ProficiencyBonus).toBe("+3");
+      expect(kinds(r)).toEqual(expect.arrayContaining(["fill-cr", "derive-pb"]));
+    });
+
+    it("computes a missing Initiative from the Dexterity modifier", () => {
+      const dex = (raw.AbilityScores as Record<string, Body>).Dexterity;
+      const mod = Number(dex.Modifier);
+      expect(out.Initiative).toBe(`${mod >= 0 ? "+" : ""}${mod} (${10 + mod})`);
+      const change = r.changes.find((c) => c.kind === "compute-initiative");
+      expect(change).toMatchObject({ path: ["Initiative"], before: undefined, after: out.Initiative });
+      expect(fixed(revert(r, change!.id)).Initiative).toBeUndefined();
+    });
+
+    it("keeps a general monster's BonusActions and Reactions instead of flagging them", () => {
+      const withSections = { ...raw, BonusActions: { Zip: "The wasp moves 10 feet." }, Reactions: { Parry: "As a reaction, it adds 2 to its AC." } };
+      const s = normalize(withSections, { filename: "TunnelWasp.CR5.2014.json" });
+      expect(s.unknownKeys).toEqual([]);
+      expect(fixed(s).BonusActions).toEqual({ Zip: "The wasp moves 10 feet." });
+      expect(fixed(s).Reactions).toEqual({ Parry: "As a reaction, it adds 2 to its AC." });
+      expectValid(s);
+    });
+
+    it("keeps a printed Initiative as it is", () => {
+      const s = normalize({ ...raw, Initiative: "+5 (15)" }, { filename: "TunnelWasp.CR5.2014.json" });
+      expect(fixed(s).Initiative).toBe("+5 (15)");
+      expect(kinds(s)).not.toContain("compute-initiative");
+    });
+
+    it("sets needsCr when a general monster has no CR and no filename", () => {
+      const s = normalize(raw);
+      expect(s.needsCr).toBe(true);
+      expect(fixed(s).ChallengeRating).toBeUndefined();
+      const entered = normalize(raw, { cr: "1/4" });
+      expect(fixed(entered).ChallengeRating).toBe("1/4");
+      expect(fixed(entered).ProficiencyBonus).toBe("+2");
+      expectValid(entered);
+    });
+  });
+
+  describe("ChallengeRating written as a decimal or a number", () => {
+    it.each([
+      ["0.5", "1/2"],
+      [".5", "1/2"],
+      ["0.25", "1/4"],
+      ["0.125", "1/8"],
+      [0.5, "1/2"],
+      [0.25, "1/4"],
+      [0, "0"],
+      [5, "5"],
+      [31, "31"],
+    ])("stores %j as %j, as a revertible fix", (written, stored) => {
+      const raw = { ...body("TunnelWasp"), ChallengeRating: written };
+      const r = normalize(raw);
+      expect(fixed(r).ChallengeRating).toBe(stored);
+      const change = r.changes.find((c) => c.kind === "coerce-cr");
+      expect(change).toMatchObject({ path: ["ChallengeRating"], before: written, after: stored });
+      expectValid(r);
+      expect(fixed(revert(r, change!.id)).ChallengeRating).toBe(written);
+    });
+
+    it("leaves a fraction or a whole-number string as it is", () => {
+      for (const cr of ["1/2", "5", "31"]) expect(kinds(normalize({ ...body("TunnelWasp"), ChallengeRating: cr }))).not.toContain("coerce-cr");
+    });
+
+    it("derives a proficiency bonus above CR 30 by the table's +1 every 4 CR", () => {
+      expect(proficiencyBonusForCr("31")).toBe(9);
+      expect(proficiencyBonusForCr("32")).toBe(9);
+      expect(proficiencyBonusForCr("33")).toBe(10);
+      expect(proficiencyBonusForCr("0")).toBe(2);
+    });
+  });
+
+  describe("crFromFilename", () => {
+    it.each([
+      ["Bat.CR0.2024.json", "0"],
+      ["Stirge.CREighth.2014.json", "1/8"],
+      ["Wolf.CRQuarter.2024.json", "1/4"],
+      ["Worg.CRHalf.2024.json", "1/2"],
+      ["TunnelWasp.CR5.2014.json", "5"],
+      ["Tarrasque.CR30.2014.json", "30"],
+      ["Godling.CR31.2024.json", "31"],
+      ["wolf.crquarter.2024.json", "1/4"],
+      ["Worg.CR0.5.2024.json", "1/2"],
+      ["Wolf.CR0.25.2024.json", "1/4"],
+      ["Stirge.CR0.125.2014.json", "1/8"],
+    ])("reads %s as CR %s", (file, cr) => {
+      expect(crFromFilename(file)).toEqual({ cr });
+    });
+
+    it.each([["Bat.CR1.5.2024.json"], ["Wolf.CR1-4.2024.json"], ["Imp.CR0.3.2014.json"], ["Ogre.CRTwo.2014.json"]])("reports %s instead of misreading it", (file) => {
+      const read = crFromFilename(file);
+      expect(read).toHaveProperty("problem");
+      expect(read).not.toHaveProperty("cr");
+    });
+
+    it("has nothing to say about a filename with no CR part", () => {
+      expect(crFromFilename("goblin.json")).toBeUndefined();
+      expect(crFromFilename(undefined)).toBeUndefined();
+    });
+
+    it("asks for the CR and passes the problem on when the filename's CR is unreadable", () => {
+      const raw = body("TunnelWasp");
+      delete raw.ChallengeRating;
+      const r = normalize(raw, { filename: "TunnelWasp.CR1.5.2014.json" });
+      expect(r.needsCr).toBe(true);
+      expect(fixed(r).ChallengeRating).toBeUndefined();
+      expect(r.crProblem).toMatch(/1\.5/);
+      expect(normalize(raw, { filename: "TunnelWasp.CR5.2014.json" }).crProblem).toBeNull();
     });
   });
 
   it("sets needsCr when CR is missing and there is no filename", () => {
     const raw = body("TunnelWasp");
     raw.LegendaryActions = { "Legendary Action Uses": "3", Options: { Sting: "Stings." } };
+    delete raw.ChallengeRating;
+    delete raw.ProficiencyBonus;
     const r = normalize(raw);
     expect(r.needsCr).toBe(true);
     expect(fixed(r).ChallengeRating).toBeUndefined();

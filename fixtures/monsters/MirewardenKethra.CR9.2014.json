@@ -1,19 +1,39 @@
 {
   "CharacterName": "Kethra, the Mirewarden",
   "Level": 9,
+  "Size": "",
   "Race": "Swamp Naga",
   "Class": "Bog Oracle",
   "Alignment": "Neutral Evil",
   "HP": "136 (16d10 + 48)",
   "AC": 16,
+  "Initiative": "+2 (12)",
   "Speed": "30 ft., swim 40 ft.",
   "AbilityScores": {
-    "Strength": { "Score": 19, "Modifier": "+4" },
-    "Dexterity": { "Score": 14, "Modifier": "+2" },
-    "Constitution": { "Score": 17, "Modifier": "+3" },
-    "Intelligence": { "Score": 12, "Modifier": "+1" },
-    "Wisdom": { "Score": 18, "Modifier": "+4" },
-    "Charisma": { "Score": 13, "Modifier": "+1" }
+    "Strength": {
+      "Score": 19,
+      "Modifier": "+4"
+    },
+    "Dexterity": {
+      "Score": 14,
+      "Modifier": "+2"
+    },
+    "Constitution": {
+      "Score": 17,
+      "Modifier": "+3"
+    },
+    "Intelligence": {
+      "Score": 12,
+      "Modifier": "+1"
+    },
+    "Wisdom": {
+      "Score": 18,
+      "Modifier": "+4"
+    },
+    "Charisma": {
+      "Score": 13,
+      "Modifier": "+1"
+    }
   },
   "SavingThrows": {
     "Constitution": "+7",
@@ -23,6 +43,7 @@
     "Perception": "+8",
     "Stealth": "+6"
   },
+  "DamageVulnerabilities": "",
   "DamageResistances": "",
   "DamageImmunities": "Poison",
   "ConditionImmunities": "Poisoned",
@@ -40,12 +61,9 @@
     "Tail": "Melee Weapon Attack: +8 to hit, reach 10 ft., one target. Hit: 13 (2d8 + 4) bludgeoning damage. If the target is Large or smaller, it is grappled (escape DC 16).",
     "Bog Breath (Recharge 5-6)": "Kethra exhales choking swamp gas in a 30-foot cone. Each creature in that area must make a DC 15 Constitution saving throw, taking 31 (7d8) poison damage on a failed save, or half as much on a successful one."
   },
-  "BonusActions": {
-  },
-  "Reactions": {
-  },
-  "LegendaryTraits": {
-  },
+  "BonusActions": {},
+  "Reactions": {},
+  "LegendaryTraits": {},
   "LegendaryActions": {
     "Legendary Action Uses": "3",
     "Options": {
@@ -57,6 +75,10 @@
   "MythicTrait": {
     "Name": "",
     "Description": ""
+  },
+  "MythicActions": {
+    "Description": "",
+    "Options": {}
   },
   "LairActions": {
     "Sucking Mud": "The ground in a 20-foot square that Kethra can see within 120 ft. of her turns to sucking mud until initiative count 20 on the next round. Each creature standing in that area must succeed on a DC 15 Strength saving throw or be restrained until the mud hardens.",

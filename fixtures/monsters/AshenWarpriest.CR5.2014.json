@@ -1,19 +1,39 @@
 {
   "CharacterName": "Ashen Warpriest",
   "Level": 5,
+  "Size": "",
   "Race": "Humanoid (Human)",
   "Class": "Cleric",
   "Alignment": "Lawful Neutral",
   "HP": "75 (10d8 + 30)",
   "AC": 18,
+  "Initiative": "+2 (12)",
   "Speed": "30 ft.",
   "AbilityScores": {
-    "Strength": { "Score": 16, "Modifier": "+3" },
-    "Dexterity": { "Score": 14, "Modifier": "+2" },
-    "Constitution": { "Score": 16, "Modifier": "+3" },
-    "Intelligence": { "Score": 10, "Modifier": "+0" },
-    "Wisdom": { "Score": 18, "Modifier": "+4" },
-    "Charisma": { "Score": 12, "Modifier": "+1" }
+    "Strength": {
+      "Score": 16,
+      "Modifier": "+3"
+    },
+    "Dexterity": {
+      "Score": 14,
+      "Modifier": "+2"
+    },
+    "Constitution": {
+      "Score": 16,
+      "Modifier": "+3"
+    },
+    "Intelligence": {
+      "Score": 10,
+      "Modifier": "+0"
+    },
+    "Wisdom": {
+      "Score": 18,
+      "Modifier": "+4"
+    },
+    "Charisma": {
+      "Score": 12,
+      "Modifier": "+1"
+    }
   },
   "SavingThrows": {
     "Wisdom": "+7",
@@ -23,8 +43,14 @@
     "Medicine": "+7",
     "Religion": "+3"
   },
+  "DamageVulnerabilities": "",
+  "DamageResistances": "",
+  "DamageImmunities": "",
+  "ConditionImmunities": "",
   "Senses": "Passive Perception 14",
   "Languages": "Common, Celestial",
+  "ChallengeRating": "5",
+  "ProficiencyBonus": "+3",
   "SpecialTraits": {
     "Spellcasting": "The Ashen Warpriest is a 5th-level spellcaster. Its spellcasting ability is Wisdom (spell save DC 15, +7 to hit with spell attacks). It has the following cleric spells prepared:\n\nCantrips (at will): Sacred Flame, Thaumaturgy\n1st level (4 slots): Guiding Bolt, Healing Word, Shield of Faith\n2nd level (3 slots): Hold Person, Spiritual Weapon\n3rd level (2 slots): Mass Healing Word, Spirit Guardians",
     "War Priest": "When the Ashen Warpriest takes the Attack action on its turn, it can make one Mace attack as a bonus action.",
@@ -35,6 +61,8 @@
     "Mace": "Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 6 (1d6 + 3) bludgeoning damage plus 4 (1d8) fire damage.",
     "Light Crossbow": "Ranged Weapon Attack: +5 to hit, range 80/320 ft., one target. Hit: 6 (1d8 + 2) piercing damage."
   },
+  "BonusActions": {},
+  "Reactions": {},
   "Equipment": {
     "Armor": "Chain Mail, Shield",
     "Weapons": "Mace, Light Crossbow",

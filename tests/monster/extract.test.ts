@@ -284,6 +284,68 @@ describe("2024 wording: BriarthornHag", () => {
   });
 });
 
+/** A fixture with some fields replaced, parsed and extracted. */
+function draftWith(name: string, overrides: Record<string, unknown>): ReviewDraft {
+  const parsed = parseMonster({ ...(loadMonsterFixture(name).raw as object), ...overrides });
+  if (!parsed.success) throw new Error(`${name} with overrides does not parse: ${JSON.stringify(parsed.error.issues)}`);
+  return extractAbilities(parsed.data);
+}
+
+describe("general and legendary monsters are read the same way", () => {
+  const general = draftWith("TunnelWasp", {
+    BonusActions: { Leap: "The wasp jumps up to 30 feet by spending 10 feet of movement." },
+    Reactions: { "Wing Buffet": "Trigger: A creature hits the wasp with a melee attack. Response: The attacker must succeed on a DC 13 Strength Saving Throw or be pushed 10 feet." },
+  });
+
+  it("reads a general monster's BonusActions as bonus abilities", () => {
+    expect(general.monster.kind).toBe("general");
+    expect(byName(general, "Leap")).toMatchObject({ source: "BonusActions", category: "bonus", id: "bon_leap" });
+  });
+
+  it("reads a general monster's Reactions as reactions", () => {
+    expect(byName(general, "Wing Buffet")).toMatchObject({ source: "Reactions", category: "reaction", save: { ability: "Strength", dc: 13 } });
+  });
+});
+
+describe("mythic monsters", () => {
+  const mythic = draftWith("Zarielith", {
+    MythicTrait: {
+      Name: "Unbound Fury (Recharges after a Short or Long Rest)",
+      Description: "If Zarielith is reduced to 0 hit points, she doesn't die. Instead, she regains 100 hit points and her mythic trait is active.",
+    },
+    MythicActions: {
+      Description: "If Zarielith's mythic trait is active, she can use the options below as legendary actions.",
+      Options: {
+        Smite: "Zarielith makes two attacks with her Scepter of Binding.",
+        "Hellfire Pulse (Costs 2 Actions)": "Each creature within 20 feet of Zarielith must make a DC 18 Dexterity saving throw, taking 21 (6d6) fire damage on a failed save, or half as much on a successful one.",
+      },
+    },
+  });
+
+  it("reads the mythic trait as one of the monster's traits", () => {
+    expect(byName(mythic, "Unbound Fury")).toMatchObject({ source: "SpecialTraits", category: "passive" });
+  });
+
+  it("reads mythic action options like legendary actions", () => {
+    expect(byName(mythic, "Hellfire Pulse (Costs 2 Actions)")).toMatchObject({
+      source: "MythicActions",
+      category: "legendary",
+      id: "myth_hellfire_pulse_costs_2_actions",
+      save: { ability: "Dexterity", dc: 18 },
+      area: { shape: "emanation", size: 20 },
+    });
+  });
+
+  it("points a mythic option at the attack it makes", () => {
+    const scepter = byName(mythic, "Scepter of Binding");
+    expect(byName(mythic, "Smite").multiattack).toEqual([{ abilityId: scepter.id, count: 2 }]);
+  });
+
+  it("reads nothing from a blank mythic trait and no mythic actions", () => {
+    expect(draft("Zarielith").abilities.filter((a) => a.source === "MythicActions" || a.name === "")).toEqual([]);
+  });
+});
+
 describe("SpellEntrySchema", () => {
   const entry = { abilityId: "spell_thornward_hex", name: "Thornward Hex", uses: { kind: "per-day", max: 1 }, known: false };
 

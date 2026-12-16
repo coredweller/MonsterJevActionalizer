@@ -1,8 +1,10 @@
 /** One-line, human-readable descriptions of extracted abilities (review screen, option summaries). */
+import { mythicTraitEntry } from "./extract";
 import type { Ability, AbilitySource, AbilityUses, Area, Attack, Damage, ReviewedMonster, Save } from "./types";
 
 /** One statblock entry as written, with the ability extracted from it. Spellcasting entries have no single ability. */
 export interface StatblockEntry {
+  /** Empty for a regional effect, which the book prints as an unnamed bullet. */
   name: string;
   text: string;
   ability?: Ability;
@@ -10,7 +12,7 @@ export interface StatblockEntry {
 }
 
 export interface StatblockSection {
-  title: "Traits" | "Actions" | "Bonus Actions" | "Reactions" | "Legendary Actions" | "Lair Actions";
+  title: "Traits" | "Actions" | "Bonus Actions" | "Reactions" | "Legendary Actions" | "Mythic Actions" | "Lair Actions" | "Regional Effects";
   intro?: string;
   entries: StatblockEntry[];
 }
@@ -40,22 +42,34 @@ export function statblockSections(reviewed: Pick<ReviewedMonster, "monster" | "a
   };
 
   const body = monster.body;
-  const sections =
-    monster.kind === "legendary"
-      ? [
-          section("Traits", "SpecialTraits", [monster.body.SpecialTraits, monster.body.LegendaryTraits]),
-          section("Actions", "Actions", [body.Actions]),
-          section("Bonus Actions", "BonusActions", [monster.body.BonusActions]),
-          section("Reactions", "Reactions", [monster.body.Reactions]),
-          section(
-            "Legendary Actions",
-            "LegendaryActions",
-            [monster.body.LegendaryActions.Options],
-            `${body.CharacterName} can take ${monster.body.LegendaryActions["Legendary Action Uses"]} legendary actions, choosing from the options below.`,
-          ),
-          section("Lair Actions", "LairActions", [monster.body.LairActions], "On initiative count 20 (losing ties), it takes one lair action."),
-        ]
-      : [section("Traits", "SpecialTraits", [body.SpecialTraits]), section("Actions", "Actions", [body.Actions])];
+  // The same sections for both kinds; a legendary monster only adds its own.
+  const shared = (traits: Record<string, string>[]) => [
+    section("Traits", "SpecialTraits", traits),
+    section("Actions", "Actions", [body.Actions]),
+    section("Bonus Actions", "BonusActions", [body.BonusActions]),
+    section("Reactions", "Reactions", [body.Reactions]),
+  ];
+  let sections: StatblockSection[];
+  if (monster.kind === "legendary") {
+    const b = monster.body;
+    sections = [
+      ...shared([b.SpecialTraits, b.LegendaryTraits, mythicTraitEntry(b.MythicTrait)]),
+      section(
+        "Legendary Actions",
+        "LegendaryActions",
+        [b.LegendaryActions.Options],
+        `${b.CharacterName} can take ${b.LegendaryActions["Legendary Action Uses"]} legendary actions, choosing from the options below.`,
+      ),
+      section("Mythic Actions", "MythicActions", [b.MythicActions.Options], b.MythicActions.Description),
+      section("Lair Actions", "LairActions", [b.LairActions], "On initiative count 20 (losing ties), it takes one lair action."),
+      {
+        title: "Regional Effects",
+        entries: b.RegionalEffects.filter((text) => text.trim() !== "").map((text) => ({ name: "", text, spellcasting: false })),
+      },
+    ];
+  } else {
+    sections = shared([body.SpecialTraits]);
+  }
 
   return { sections: sections.filter((s) => s.entries.length > 0), unplaced: pending };
 }

@@ -1,19 +1,39 @@
 {
   "CharacterName": "Zarielith, the Infernal Contract Keeper",
   "Level": 10,
+  "Size": "",
   "Race": "Archfiend",
   "Class": "Infernal Enforcer",
   "Alignment": "Lawful Evil",
   "HP": "165 (22d8 + 66)",
   "AC": 18,
+  "Initiative": "+3 (13)",
   "Speed": "40 ft., fly 60 ft.",
   "AbilityScores": {
-    "Strength": { "Score": 18, "Modifier": "+4" },
-    "Dexterity": { "Score": 16, "Modifier": "+3" },
-    "Constitution": { "Score": 17, "Modifier": "+3" },
-    "Intelligence": { "Score": 14, "Modifier": "+2" },
-    "Wisdom": { "Score": 16, "Modifier": "+3" },
-    "Charisma": { "Score": 20, "Modifier": "+5" }
+    "Strength": {
+      "Score": 18,
+      "Modifier": "+4"
+    },
+    "Dexterity": {
+      "Score": 16,
+      "Modifier": "+3"
+    },
+    "Constitution": {
+      "Score": 17,
+      "Modifier": "+3"
+    },
+    "Intelligence": {
+      "Score": 14,
+      "Modifier": "+2"
+    },
+    "Wisdom": {
+      "Score": 16,
+      "Modifier": "+3"
+    },
+    "Charisma": {
+      "Score": 20,
+      "Modifier": "+5"
+    }
   },
   "SavingThrows": {
     "Constitution": "+8",
@@ -24,6 +44,7 @@
     "Intimidation": "+10",
     "Persuasion": "+10"
   },
+  "DamageVulnerabilities": "",
   "DamageResistances": "",
   "DamageImmunities": "",
   "ConditionImmunities": "",
@@ -41,12 +62,9 @@
     "Scepter of Binding": "Melee Weapon Attack: +10 to hit, reach 5 ft., one target. Hit: 21 (3d10 + 5) bludgeoning damage plus 10 (3d6) necrotic damage. If the target is frightened, it takes an additional 10 necrotic damage.",
     "Hellish Rebuke (Recharge 5-6)": "Zarielith can force a creature within 60 ft. that has attacked her to make a DC 18 Dexterity saving throw, taking 28 (8d6) fire damage on a failed save, or half as much on a successful one."
   },
-  "BonusActions": {
-  },
-  "Reactions": {
-  },
-  "LegendaryTraits": {
-  },
+  "BonusActions": {},
+  "Reactions": {},
+  "LegendaryTraits": {},
   "LegendaryActions": {
     "Legendary Action Uses": "3",
     "Options": {
@@ -59,8 +77,11 @@
     "Name": "",
     "Description": ""
   },
-  "LairActions": {
+  "MythicActions": {
+    "Description": "",
+    "Options": {}
   },
+  "LairActions": {},
   "RegionalEffects": [],
   "Equipment": {
     "Armor": "Infernal Plate Armor",

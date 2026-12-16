@@ -1,19 +1,39 @@
 {
   "CharacterName": "Maestro Drazzuk",
   "Level": 10,
+  "Size": "",
   "Race": "Half-Orc",
   "Class": "Bard (College of Whispers)",
   "Alignment": "Neutral Evil",
   "HP": "136 (16d8 + 48)",
   "AC": 16,
+  "Initiative": "+3 (13)",
   "Speed": "30 ft.",
   "AbilityScores": {
-    "Strength": { "Score": 14, "Modifier": "+2" },
-    "Dexterity": { "Score": 16, "Modifier": "+3" },
-    "Constitution": { "Score": 16, "Modifier": "+3" },
-    "Intelligence": { "Score": 12, "Modifier": "+1" },
-    "Wisdom": { "Score": 10, "Modifier": "+0" },
-    "Charisma": { "Score": 20, "Modifier": "+5" }
+    "Strength": {
+      "Score": 14,
+      "Modifier": "+2"
+    },
+    "Dexterity": {
+      "Score": 16,
+      "Modifier": "+3"
+    },
+    "Constitution": {
+      "Score": 16,
+      "Modifier": "+3"
+    },
+    "Intelligence": {
+      "Score": 12,
+      "Modifier": "+1"
+    },
+    "Wisdom": {
+      "Score": 10,
+      "Modifier": "+0"
+    },
+    "Charisma": {
+      "Score": 20,
+      "Modifier": "+5"
+    }
   },
   "SavingThrows": {
     "Dexterity": "+7",
@@ -25,6 +45,7 @@
     "Persuasion": "+9",
     "Insight": "+6"
   },
+  "DamageVulnerabilities": "",
   "DamageResistances": "",
   "DamageImmunities": "",
   "ConditionImmunities": "",
@@ -45,10 +66,8 @@
   "BonusActions": {
     "Unsettling Words": "Maestro Drazzuk expends one use of Bardic Inspiration. Choose a creature within 60 feet. The target subtracts the Bardic Inspiration die (1d10) from its next saving throw before the start of Drazzuk’s next turn."
   },
-  "Reactions": {
-  },
-  "LegendaryTraits": {
-  },
+  "Reactions": {},
+  "LegendaryTraits": {},
   "LegendaryActions": {
     "Legendary Action Uses": "3",
     "Options": {
@@ -59,8 +78,11 @@
     "Name": "",
     "Description": ""
   },
-  "LairActions": {
+  "MythicActions": {
+    "Description": "",
+    "Options": {}
   },
+  "LairActions": {},
   "RegionalEffects": [],
   "Equipment": {
     "Armor": "Studded Leather",

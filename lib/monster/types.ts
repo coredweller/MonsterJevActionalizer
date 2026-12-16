@@ -3,6 +3,7 @@
  * TypeScript type inferred from it, because a ReviewedMonster is read back from storage.
  */
 import { z } from "zod";
+import { upgradeSavedMonster } from "./normalize";
 import { MonsterSchema } from "./schema";
 
 export const AbilitySourceSchema = z.enum([
@@ -11,6 +12,7 @@ export const AbilitySourceSchema = z.enum([
   "Reactions",
   "SpecialTraits",
   "LegendaryActions",
+  "MythicActions",
   "LairActions",
   "Spellcasting",
 ]);
@@ -128,7 +130,8 @@ export const SpeedMapSchema = z
 export type SpeedMap = z.infer<typeof SpeedMapSchema>;
 
 export const ReviewedMonsterSchema = z.object({
-  monster: MonsterSchema,
+  /** Saves from before general and legendary monsters shared every field are upgraded on load. */
+  monster: z.preprocess(upgradeSavedMonster, MonsterSchema),
   abilities: z.array(AbilitySchema),
   spellcasting: SpellcastingSchema.optional(),
   hpMax: z.number().int().min(1),

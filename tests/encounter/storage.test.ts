@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createTracker } from "@/lib/encounter/state";
 import { EMPTY_STORE, parse, serialize } from "@/lib/encounter/storage";
-import { ability, handReviewed } from "../helpers/reviewed";
+import { ability, extractedReviewed, handReviewed } from "../helpers/reviewed";
 
 const tracker = createTracker(handReviewed("TunnelWasp", [ability({ id: "act_sting", name: "Sting" })]), "t1", "2026-10-03T00:00:00.000Z");
 
@@ -42,6 +42,37 @@ describe("storage", () => {
     expect(entry).not.toHaveProperty("result");
     expect(entry).toMatchObject({ actionName: "Sting", note: "dropped Ann", rolls: [], downed: [], conditions: {} });
     expect(entry).not.toHaveProperty("effect");
+  });
+
+  it("loads a tracker saved before monsters shared every field, filling blanks and showing Level instead of a CR", () => {
+    const oldBody: Record<string, unknown> = { ...tracker.reviewed.monster.body };
+    for (const key of ["Size", "Initiative", "DamageVulnerabilities", "DamageResistances", "DamageImmunities", "ConditionImmunities", "ChallengeRating", "ProficiencyBonus", "BonusActions", "Reactions"])
+      delete oldBody[key];
+    const old = { ...tracker, reviewed: { ...tracker.reviewed, monster: { kind: "general", body: oldBody } } };
+    const result = parse(JSON.stringify({ version: 1, selectedId: "t1", trackers: [old] }));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const body = result.store.trackers[0]?.reviewed.monster.body;
+    expect(body).toMatchObject({ Size: "", DamageResistances: "", BonusActions: {}, Reactions: {}, ChallengeRating: "", ProficiencyBonus: "" });
+    const dex = tracker.reviewed.monster.body.AbilityScores.Dexterity.Modifier;
+    expect(body?.Initiative).toBe(`${dex >= 0 ? "+" : ""}${dex} (${10 + dex})`);
+    expect(body?.CharacterName).toBe(tracker.reviewed.monster.body.CharacterName);
+  });
+
+  it("loads a legendary monster saved before mythic actions existed", () => {
+    const zarielith = createTracker(extractedReviewed("Zarielith"), "t2", "2026-10-03T00:00:00.000Z");
+    const oldBody: Record<string, unknown> = { ...zarielith.reviewed.monster.body };
+    for (const key of ["Size", "Initiative", "DamageVulnerabilities", "MythicActions"]) delete oldBody[key];
+    const old = { ...zarielith, reviewed: { ...zarielith.reviewed, monster: { kind: "legendary", body: oldBody } } };
+    const result = parse(JSON.stringify({ version: 1, selectedId: "t2", trackers: [old] }));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const saved = result.store.trackers[0]?.reviewed.monster;
+    expect(saved?.kind).toBe("legendary");
+    if (saved?.kind === "legendary") {
+      expect(saved.body.MythicActions).toEqual({ Description: "", Options: {} });
+      expect(saved.body.ChallengeRating).toBe(zarielith.reviewed.monster.body.ChallengeRating);
+    }
   });
 
   it("returns the empty default for a missing value", () => {

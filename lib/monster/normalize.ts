@@ -4,22 +4,24 @@
  *
  * Every fix is a recorded Change with a stable id (`<kind>:<path>`). Reverting a change re-runs
  * the normalizer on the original input with that id skipped, so the other fixes stay applied.
- * Nothing is added that isn't in the source except blank template defaults and values derived by
- * table (proficiency bonus from CR, modifier from score). Unknown keys are kept and listed.
+ * Nothing is added that isn't in the source except blank defaults and values derived by rule
+ * (proficiency bonus from CR, modifier from score, initiative from Dexterity). Unknown keys are
+ * kept and listed. General and legendary monsters get exactly the same treatment for the fields
+ * they share; only the legendary-only fields depend on the kind.
  */
 import type { ZodIssue } from "zod";
-import { GeneralMonsterBodySchema, LegendaryMonsterBodySchema, abilityModifier, classify, type MonsterKind } from "./schema";
+import { CHALLENGE_RATING, GeneralMonsterBodySchema, LegendaryMonsterBodySchema, abilityModifier, classify, type MonsterKind } from "./schema";
 
 export const CHANGE_KINDS = [
   "fill-default",
   "coerce-number",
   "compute-modifier",
+  "compute-initiative",
   "rename-key",
-  "upgrade-legendary",
   "wrap-legendary-actions",
   "fill-cr",
+  "coerce-cr",
   "derive-pb",
-  "move-bonus-action",
   "flag-unknown-key",
   "move-to-notes",
 ] as const;
@@ -61,9 +63,12 @@ export interface NormalizeResult {
   errors: FieldError[];
   unknownKeys: string[][];
   needsCr: boolean;
+  /** Why the filename's CR couldn't be read (e.g. `CR0.5`), shown when the DM is asked for the CR. */
+  crProblem: string | null;
 }
 
-const GENERAL_KEYS = [
+/** Every monster has these, general or legendary. */
+const SHARED_KEYS = [
   "CharacterName",
   "Level",
   "Race",
@@ -72,64 +77,64 @@ const GENERAL_KEYS = [
   "HP",
   "AC",
   "Speed",
+  "Size",
+  "Initiative",
   "AbilityScores",
   "SavingThrows",
   "Skills",
   "Senses",
   "Languages",
-  "SpecialTraits",
-  "Actions",
-  "Equipment",
-  "Notes",
-] as const;
-
-const LEGENDARY_ONLY_KEYS = [
+  "DamageVulnerabilities",
   "DamageResistances",
   "DamageImmunities",
   "ConditionImmunities",
   "ChallengeRating",
   "ProficiencyBonus",
+  "SpecialTraits",
+  "Actions",
   "BonusActions",
   "Reactions",
-  "LegendaryTraits",
-  "LegendaryActions",
-  "MythicTrait",
-  "LairActions",
-  "RegionalEffects",
+  "Equipment",
+  "Notes",
 ] as const;
 
-/** Keys only the legendary template has; a legendary monster with none of them is a general one to upgrade. */
-const LEGENDARY_SCALAR_KEYS = ["ChallengeRating", "ProficiencyBonus", "DamageResistances", "DamageImmunities", "ConditionImmunities"];
+const LEGENDARY_ONLY_KEYS = ["LegendaryTraits", "LegendaryActions", "MythicTrait", "MythicActions", "LairActions", "RegionalEffects"] as const;
 
 const ABILITY_NAMES = ["Strength", "Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"] as const;
 const EQUIPMENT_KEYS = ["Armor", "Weapons", "Other"] as const;
 
-/** Blank defaults filled when a key is missing. Core values (name, HP, AC, Level, Speed, scores) are never filled. */
-const GENERAL_DEFAULTS: Record<string, () => unknown> = {
+/**
+ * Blank defaults filled when a key is missing. Core values (name, HP, AC, Level, Speed, scores) are
+ * never filled; CR, PB and Initiative are filled from the filename or by rule, further down.
+ */
+const SHARED_DEFAULTS: Record<string, () => unknown> = {
   Race: () => "",
+  Size: () => "",
   Class: () => "",
   Alignment: () => "",
   SavingThrows: () => ({}),
   Skills: () => ({}),
   Senses: () => "",
   Languages: () => "",
+  DamageVulnerabilities: () => "",
+  DamageResistances: () => "",
+  DamageImmunities: () => "",
+  ConditionImmunities: () => "",
   SpecialTraits: () => ({}),
   Actions: () => ({}),
+  BonusActions: () => ({}),
+  Reactions: () => ({}),
   Equipment: () => ({ Armor: "", Weapons: "", Other: "" }),
   Notes: () => "",
 };
 
 /** Never includes LegendaryTraits' template "Legendary Resistance (3/Day)": Legendary Resistance is never invented. */
 const LEGENDARY_DEFAULTS: Record<string, () => unknown> = {
-  DamageResistances: () => "",
-  DamageImmunities: () => "",
-  ConditionImmunities: () => "",
-  BonusActions: () => ({}),
-  Reactions: () => ({}),
   LegendaryTraits: () => ({}),
   LairActions: () => ({}),
   RegionalEffects: () => [],
   MythicTrait: () => ({ Name: "", Description: "" }),
+  MythicActions: () => ({ Description: "", Options: {} }),
 };
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -149,7 +154,7 @@ function withPluralVariants(canonical: readonly string[]): Record<string, string
 /** Near-miss key → canonical key, compared after lowercasing and dropping spaces, underscores and hyphens. */
 export const ALIASES = {
   topLevel: {
-    ...withPluralVariants([...GENERAL_KEYS, ...LEGENDARY_ONLY_KEYS]),
+    ...withPluralVariants([...SHARED_KEYS, ...LEGENDARY_ONLY_KEYS]),
     name: "CharacterName",
     hitpoints: "HP",
     armorclass: "AC",
@@ -197,18 +202,50 @@ function crValue(cr: string): number | undefined {
 export function proficiencyBonusForCr(cr: string): number | undefined {
   const v = crValue(cr);
   if (v === undefined) return undefined;
-  return PB_BY_CR.find(([max]) => v <= max)?.[1];
+  // Past the book table (CR 30), continue its pattern: +1 every 4 CR.
+  return PB_BY_CR.find(([max]) => v <= max)?.[1] ?? Math.ceil(v / 4) + 1;
 }
 
-export function crFromFilename(filename: string | undefined): string | undefined {
-  if (!filename) return undefined;
-  return /\.CR(\d+(?:\/\d+)?)\./i.exec(filename)?.[1];
+const DECIMAL_FRACTIONS: Record<string, string> = { "0.5": "1/2", "0.25": "1/4", "0.125": "1/8" };
+
+/** A CR as it's stored: "1/2" for 0.5, ".5" or "0.5"; "5" for 5 or "05". Undefined if it isn't a CR. */
+export function canonicalCr(value: unknown): string | undefined {
+  const text = typeof value === "number" ? String(value) : typeof value === "string" ? value.trim() : undefined;
+  if (text === undefined) return undefined;
+  if (/^\d+$/.test(text)) return String(Number(text));
+  const decimal = DECIMAL_FRACTIONS[text.startsWith(".") ? `0${text}` : text];
+  if (decimal !== undefined) return decimal;
+  return text !== "" && CHALLENGE_RATING.test(text) ? text : undefined;
+}
+
+/** `/` can't go in a filename, so fractional CRs are spelled as words. */
+const FILENAME_FRACTIONS: Record<string, string> = { eighth: "1/8", quarter: "1/4", half: "1/2" };
+
+/**
+ * The CR part of `<Name>.CR<n>.<edition>.json`: `CR0`…`CR30`, `CREighth`, `CRQuarter` or `CRHalf`.
+ * Anything else after `.CR` is a problem to report, never a CR to guess (`CR0.5` is not CR 0).
+ */
+export function crFromFilename(filename: string | undefined): { cr: string } | { problem: string } | undefined {
+  if (!filename || !/\.CR/i.test(filename)) return undefined;
+  const token = /\.CR(.+?)\.(?:(?:2014|2024)\.)?json$/i.exec(filename)?.[1] ?? "";
+  const cr = FILENAME_FRACTIONS[token.toLowerCase()] ?? canonicalCr(token);
+  if (cr !== undefined) return { cr };
+  return {
+    problem: `The filename's CR "${token}" isn't one this app reads. Use a whole number (CR5), CREighth, CRQuarter or CRHalf, e.g. Wolf.CRQuarter.2024.json.`,
+  };
 }
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => v !== null && typeof v === "object" && !Array.isArray(v);
 const isNumericString = (v: unknown): v is string => typeof v === "string" && /^\s*-?\d+\s*$/.test(v);
 const signed = (n: number) => (n >= 0 ? `+${n}` : String(n));
+/** The ability's printed modifier ("+2" or 2), else the one its score gives. */
+function statedModifier(score: Obj): number | undefined {
+  const m = score.Modifier;
+  if (typeof m === "number" && Number.isInteger(m)) return m;
+  if (typeof m === "string" && /^[+-]?\d+$/.test(m.trim())) return Number(m.trim());
+  return typeof score.Score === "number" ? abilityModifier(score.Score) : undefined;
+}
 const preview = (v: unknown) => (typeof v === "string" ? `"${v}"` : JSON.stringify(v));
 
 /** Rename a key in place, keeping its position. */
@@ -268,6 +305,7 @@ export function normalize(input: unknown, options: NormalizeOptions = {}): Norma
       errors: [{ path: [], message: "A monster must be a JSON object." }],
       unknownKeys: [],
       needsCr: false,
+      crProblem: null,
     };
   }
 
@@ -275,7 +313,7 @@ export function normalize(input: unknown, options: NormalizeOptions = {}): Norma
   let b: Obj = structuredClone(input);
 
   // 1. Rename near-miss keys.
-  b = renameAliases(b, ALIASES.topLevel, [...GENERAL_KEYS, ...LEGENDARY_ONLY_KEYS], [], rec);
+  b = renameAliases(b, ALIASES.topLevel, [...SHARED_KEYS, ...LEGENDARY_ONLY_KEYS], [], rec);
   if (isObj(b.Equipment)) b.Equipment = renameAliases(b.Equipment, ALIASES.equipment, EQUIPMENT_KEYS, ["Equipment"], rec);
   if (isObj(b.AbilityScores)) {
     const scores = renameAliases(b.AbilityScores, ALIASES.abilityScores, ABILITY_NAMES, ["AbilityScores"], rec);
@@ -308,15 +346,8 @@ export function normalize(input: unknown, options: NormalizeOptions = {}): Norma
     );
   }
 
-  // 3. Upgrade a general monster with legendary content to the legendary template.
-  const looksGeneral = kind === "legendary" && !LEGENDARY_SCALAR_KEYS.some((k) => k in b);
-  const upgraded =
-    looksGeneral &&
-    rec.apply("upgrade-legendary", [], "general", "legendary", "Upgraded to the legendary template because it has legendary content.", () => {});
-  const legendaryFill = kind === "legendary" && (!looksGeneral || upgraded);
-
-  // 4. Fill missing template keys with blank defaults.
-  const defaults = legendaryFill ? { ...GENERAL_DEFAULTS, ...LEGENDARY_DEFAULTS } : GENERAL_DEFAULTS;
+  // 3. Fill missing keys with blank defaults: the shared ones on every monster, the legendary ones too when legendary.
+  const defaults = kind === "legendary" ? { ...SHARED_DEFAULTS, ...LEGENDARY_DEFAULTS } : SHARED_DEFAULTS;
   for (const [key, make] of Object.entries(defaults)) {
     if (key === "Equipment" && isObj(b.Equipment)) {
       const equipment = b.Equipment;
@@ -335,39 +366,38 @@ export function normalize(input: unknown, options: NormalizeOptions = {}): Norma
     });
   }
 
-  // 5. Challenge rating and proficiency bonus.
+  // 4. Challenge rating and proficiency bonus, the same for both kinds.
   let needsCr = false;
-  if (legendaryFill && !("ChallengeRating" in b)) {
+  let crProblem: string | null = null;
+  if (!("ChallengeRating" in b)) {
     const fromFilename = crFromFilename(options.filename);
-    const cr = options.cr ?? fromFilename;
+    if (fromFilename && "problem" in fromFilename) crProblem = fromFilename.problem;
+    const cr = options.cr ?? (fromFilename && "cr" in fromFilename ? fromFilename.cr : undefined);
     if (cr === undefined) needsCr = true;
     else
       rec.apply("fill-cr", ["ChallengeRating"], undefined, cr, `Set ChallengeRating to "${cr}" from ${options.cr ? "the CR you entered" : "the filename"}.`, () => {
         b.ChallengeRating = cr;
       });
   }
-  if (legendaryFill && !("ProficiencyBonus" in b) && typeof b.ChallengeRating === "string") {
+  const writtenCr = b.ChallengeRating;
+  const storedCr = canonicalCr(writtenCr);
+  if (writtenCr !== storedCr && storedCr !== undefined)
+    rec.apply("coerce-cr", ["ChallengeRating"], writtenCr, storedCr, `Changed ChallengeRating from ${preview(writtenCr)} to "${storedCr}".`, () => {
+      b.ChallengeRating = storedCr;
+    });
+  if (!("ProficiencyBonus" in b) && typeof b.ChallengeRating === "string") {
     const pb = proficiencyBonusForCr(b.ChallengeRating);
     if (pb !== undefined)
       rec.apply("derive-pb", ["ProficiencyBonus"], undefined, signed(pb), `Set ProficiencyBonus to "${signed(pb)}" from CR ${b.ChallengeRating}.`, () => {
         b.ProficiencyBonus = signed(pb);
       });
-  }
-
-  // 6. On upgrade, move "as a bonus action" traits into BonusActions.
-  if (upgraded && isObj(b.SpecialTraits) && isObj(b.BonusActions)) {
-    for (const [name, text] of Object.entries(b.SpecialTraits)) {
-      if (typeof text !== "string" || !/\bas a bonus action\b/i.test(text) || name in b.BonusActions) continue;
-      rec.apply("move-bonus-action", ["SpecialTraits", name], text, `BonusActions.${name}`, `Moved trait "${name}" into BonusActions (it says "as a bonus action").`, () => {
-        const traits = { ...(b.SpecialTraits as Obj) };
-        delete traits[name];
-        b.SpecialTraits = traits;
-        b.BonusActions = { ...(b.BonusActions as Obj), [name]: text };
+    else if (b.ChallengeRating === "")
+      rec.apply("fill-default", ["ProficiencyBonus"], undefined, "", `Added missing ProficiencyBonus as "" (no CR given).`, () => {
+        b.ProficiencyBonus = "";
       });
-    }
   }
 
-  // 7. Coerce numeric strings.
+  // 5. Coerce numeric strings.
   for (const key of ["Level", "AC"]) {
     const v = b[key];
     if (isNumericString(v))
@@ -386,7 +416,7 @@ export function normalize(input: unknown, options: NormalizeOptions = {}): Norma
       });
     }
 
-    // 8. Compute missing modifiers from scores.
+    // 6. Compute missing modifiers from scores.
     for (const name of ABILITY_NAMES) {
       const s = scores[name];
       if (!isObj(s) || typeof s.Score !== "number" || s.Modifier !== undefined) continue;
@@ -397,7 +427,19 @@ export function normalize(input: unknown, options: NormalizeOptions = {}): Norma
     }
   }
 
-  // 9. Move unknown keys into Notes, only where the DM asked.
+  // 7. Initiative from the Dexterity modifier: the 2014 rule, since 2014 stat blocks don't print it.
+  // A 2024 stat block prints its own (sometimes with PB added), which is kept as it is.
+  if (!("Initiative" in b) && isObj(b.AbilityScores) && isObj(b.AbilityScores.Dexterity)) {
+    const mod = statedModifier(b.AbilityScores.Dexterity);
+    if (mod !== undefined) {
+      const initiative = `${signed(mod)} (${10 + mod})`;
+      rec.apply("compute-initiative", ["Initiative"], undefined, initiative, `Computed Initiative ${initiative} from the Dexterity modifier.`, () => {
+        b.Initiative = initiative;
+      });
+    }
+  }
+
+  // 8. Move unknown keys into Notes, only where the DM asked.
   for (const path of options.moveToNotes ?? []) {
     const parent = path.length === 1 ? b : isObj(b[path[0]]) ? (b[path[0]] as Obj) : undefined;
     const key = path[path.length - 1];
@@ -410,15 +452,15 @@ export function normalize(input: unknown, options: NormalizeOptions = {}): Norma
     });
   }
 
-  // 10. Flag unknown keys (kept as-is).
-  const allowed: readonly string[] = kind === "legendary" ? [...GENERAL_KEYS, ...LEGENDARY_ONLY_KEYS] : GENERAL_KEYS;
+  // 9. Flag unknown keys (kept as-is).
+  const allowed: readonly string[] = kind === "legendary" ? [...SHARED_KEYS, ...LEGENDARY_ONLY_KEYS] : SHARED_KEYS;
   const unknownKeys: string[][] = Object.keys(b)
     .filter((k) => !allowed.includes(k))
     .map((k) => [k]);
   if (isObj(b.Equipment))
     for (const k of Object.keys(b.Equipment)) if (!(EQUIPMENT_KEYS as readonly string[]).includes(k)) unknownKeys.push(["Equipment", k]);
 
-  return { ...base, fixed: b, kind, changes: rec.changes, errors: errorsFor(kind, b), unknownKeys, needsCr };
+  return { ...base, fixed: b, kind, changes: rec.changes, errors: errorsFor(kind, b), unknownKeys, needsCr, crProblem };
 }
 
 /** Undo one change: re-run on the original input with it skipped; every other change stays applied. */
@@ -457,6 +499,15 @@ export function editField(result: NormalizeResult, path: string[], value: unknow
   }
   node[inputPath[inputPath.length - 1]] = value;
   return normalize(input, result.options);
+}
+
+/**
+ * A monster saved with a tracker before the current field set: fill what it lacks the same way an
+ * upload would. Its CR, if it never had one, is "not given" (`""`), so the card shows its Level.
+ */
+export function upgradeSavedMonster(saved: unknown): unknown {
+  if (!isObj(saved) || !isObj(saved.body)) return saved;
+  return { ...saved, body: normalize(saved.body, { cr: "" }).fixed };
 }
 
 /** Re-run with a CR the DM entered (when `needsCr`). */

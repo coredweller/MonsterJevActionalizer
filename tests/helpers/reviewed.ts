@@ -5,10 +5,10 @@ import { parseMonster } from "@/lib/monster/schema";
 import type { Ability, ReviewedMonster, Spellcasting } from "@/lib/monster/types";
 import { loadMonsterFixture } from "./fixtures";
 
-/** A fixture run through the real extractor and confirmed unchanged, as the review screen would. */
-export function extractedReviewed(fixtureName: string): ReviewedMonster {
-  const parsed = parseMonster(loadMonsterFixture(fixtureName).raw);
-  if (!parsed.success) throw new Error(`${fixtureName} does not parse`);
+/** A fixture (with any fields replaced) run through the real extractor and confirmed unchanged, as the review screen would. */
+export function extractedReviewed(fixtureName: string, overrides: Record<string, unknown> = {}): ReviewedMonster {
+  const parsed = parseMonster({ ...(loadMonsterFixture(fixtureName).raw as object), ...overrides });
+  if (!parsed.success) throw new Error(`${fixtureName} does not parse: ${JSON.stringify(parsed.error.issues)}`);
   return confirmReview(extractAbilities(parsed.data), "2026-10-03T00:00:00.000Z");
 }
 

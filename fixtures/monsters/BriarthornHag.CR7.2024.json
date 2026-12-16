@@ -1,19 +1,39 @@
 {
   "CharacterName": "Briarthorn Hag",
   "Level": 7,
+  "Size": "",
   "Race": "Fey",
   "Class": "Hag",
   "Alignment": "Neutral Evil",
   "HP": "105 (14d8 + 42)",
   "AC": 16,
+  "Initiative": "+4 (14)",
   "Speed": "30 ft., climb 30 ft.",
   "AbilityScores": {
-    "Strength": { "Score": 14, "Modifier": "+2" },
-    "Dexterity": { "Score": 18, "Modifier": "+4" },
-    "Constitution": { "Score": 16, "Modifier": "+3" },
-    "Intelligence": { "Score": 13, "Modifier": "+1" },
-    "Wisdom": { "Score": 18, "Modifier": "+4" },
-    "Charisma": { "Score": 15, "Modifier": "+2" }
+    "Strength": {
+      "Score": 14,
+      "Modifier": "+2"
+    },
+    "Dexterity": {
+      "Score": 18,
+      "Modifier": "+4"
+    },
+    "Constitution": {
+      "Score": 16,
+      "Modifier": "+3"
+    },
+    "Intelligence": {
+      "Score": 13,
+      "Modifier": "+1"
+    },
+    "Wisdom": {
+      "Score": 18,
+      "Modifier": "+4"
+    },
+    "Charisma": {
+      "Score": 15,
+      "Modifier": "+2"
+    }
   },
   "SavingThrows": {
     "Dexterity": "+7",
@@ -23,6 +43,7 @@
     "Perception": "+7",
     "Stealth": "+7"
   },
+  "DamageVulnerabilities": "",
   "DamageResistances": "",
   "DamageImmunities": "Poison",
   "ConditionImmunities": "Poisoned",
@@ -60,8 +81,11 @@
     "Name": "",
     "Description": ""
   },
-  "LairActions": {
+  "MythicActions": {
+    "Description": "",
+    "Options": {}
   },
+  "LairActions": {},
   "RegionalEffects": [],
   "Equipment": {
     "Armor": "",
