@@ -1,6 +1,6 @@
 # Monster fixtures
 
-Put real monster JSONs here. They should use the DandDTemplateParser template format (`blankGeneralTemplate.json` / `blankLegendaryTemplate.json`).
+Put real monster JSONs here, laid out like the blank templates in `../templates/` (`blankGeneralTemplate.json` / `blankLegendaryTemplate.json`). General and legendary monsters share every field; the legendary template only adds the legendary ones.
 
 The `extract.ts` tests read every `*.json` file in this folder.
 
@@ -18,8 +18,11 @@ The edition in the filename tells the tests which statblock wording to expect. T
 Most fixtures are real monsters supplied by the DM. Three were written for test coverage. Each one says so in its `Notes`:
 
 - `AshenWarpriest.CR5.2014.json`: leveled bonus-action spells next to leveled action spells (one leveled spell per turn), a bonus attack that depends on taking the Attack action, a trait-granted bonus action, and concentration spells.
-- `BriarthornHag.CR7.2024.json`: the only 2024-wording fixture. It has attack rolls and saving throws in 2024 wording, Spellcasting as an action with no slots, an X/Day bonus-action spell, a Trigger/Response reaction, 2024 Legendary Resistance wording, and one non-SRD spell that must be marked unknown.
-- `MirewardenKethra.CR9.2014.json`: the only fixture with lair actions (three save-based effects), alongside legendary actions and a recharge breath weapon.
+- `BriarthornHag.CR7.2024.json`: the only authored 2024-wording fixture. It has attack rolls and saving throws in 2024 wording, Spellcasting as an action with no slots, an X/Day bonus-action spell, a Trigger/Response reaction, 2024 Legendary Resistance wording, and one non-SRD spell that must be marked unknown.
+- `MirewardenKethra.CR9.2014.json`: the only fixture with lair actions (three save-based effects), alongside legendary actions and a recharge breath weapon. She is also the only one with a mythic trait, Mythic Actions and regional effects. That text is original, in the book's form; nothing is copied from *Mythic Odysseys of Theros*, which isn't SRD.
+
+## SRD monsters
+- `HalfDragon.CR5.2024.json`: the SRD 5.2.1 Half-Dragon, the first 2024 general fixture. It has Multiattack, a 2024 attack roll, a Dexterity Saving Throw cone with Recharge 5–6, a `BonusActions` entry (Leap) and a resistance. Its Draconic Origin damage type is the GM's choice, and the fixture picks Fire. Its `Notes` record that choice and the CC BY 4.0 attribution.
 
 ## Broken copies for manual testing
 `broken/` holds monsters that are broken on purpose, for the fix screen in

@@ -1,4 +1,14 @@
 <!--
+Sync Impact Report (1.2.0, 2026-12-17)
+- Version change: 1.1.1 → 1.2.0 (MINOR: the monster input contract changed; no principle redefined)
+- Technical Constraints, "Monster format": real 5e stat blocks (SRD 5.1 and 5.2.1) are the source of
+  truth, not the DandDTemplateParser templates. General and legendary monsters share every field; a
+  legendary monster only adds the legendary ones. `fixtures/templates/` was rewritten to match.
+- Propagated to: CLAUDE.md (Gotchas, External references), fixtures/monsters/README.md. docs/PLAN.md
+  already records the change ("Monster input"). specs/001-monster-turn-advisor is left as the record
+  of the original spec.
+- Templates: none affected (.specify/templates/ does not restate the monster format).
+
 Sync Impact Report (1.1.1, 2026-10-08)
 - Version change: 1.1.0 → 1.1.1 (PATCH: clarification, no principle redefined)
 - Principle V: logging is exempt from the test-first rule and from tests generally. Log calls,
@@ -152,8 +162,9 @@ is the only real secret.
 - **Jev client:** Bearer auth, 30 s timeout, one retry on 408/429/5xx/529. Wire types stay aligned
   with the reference prototype in `F:\Projects\AI\typesafe-assist\smart-assistant\prototype\`.
 - **Limits:** choice questions MUST respect `MAX_CHOICE_OPTIONS` (255).
-- **Monster format:** the DandDTemplateParser general and legendary templates
-  (`fixtures/templates/`), supporting both 2014 and 2024 statblock wording.
+- **Monster format:** real 5e stat blocks (SRD 5.1 for 2014, SRD 5.2.1 for 2024), as laid out in
+  `fixtures/templates/`. General and legendary monsters share every field; a legendary monster only
+  adds the legendary ones. Both 2014 and 2024 statblock wording are supported.
 - **Environment:** `TYPESAFE_API_KEY` (required), `TYPESAFE_BASE_URL` (default
   `https://api.typesafe.ai`), `JEV_MODEL` (default `jev-latest`). `.env.example` is committed.
 - **Observability:** token usage and latency of each Jev response MUST be logged on the server.
@@ -184,4 +195,4 @@ is the only real secret.
 - **Compliance:** every plan's Constitution Check and every code review MUST verify compliance.
   Unjustified complexity is grounds to reject a change.
 
-**Version**: 1.1.1 | **Ratified**: 2026-09-30 | **Last Amended**: 2026-10-08
+**Version**: 1.2.0 | **Ratified**: 2026-09-30 | **Last Amended**: 2026-12-17

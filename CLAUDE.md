@@ -42,12 +42,16 @@ otherwise. Tests may silence `console` output, but never assert on it.
 - `TYPESAFE_API_KEY` is read only in `app/api/decide/route.ts` and `lib/jev/`, never in client code.
 - The monster normalizer must never invent mechanics (actions, resistances, Legendary Resistance).
   Every fix is recorded and revertible, and unknown keys are kept and flagged.
-- General monsters have no `BonusActions` field. Their bonus actions are in trait text.
+- **One rule:** general and legendary monsters share every field, and a legendary monster only adds
+  `LEGENDARY_ONLY_KEYS` (`lib/monster/normalize.ts`). Handle a shared field the same way for both kinds.
+  Real SRD 5.1/5.2.1 stat blocks are the source of truth for the format. A bonus action can be in
+  `BonusActions` or in trait text, and the extractor reads both.
 - Keep `lib/monster`, `lib/encounter` and `lib/decide` free of React, `fetch` and `localStorage`.
   Wrap every `localStorage` access in try/catch.
 - Interpret tests use recorded responses in `fixtures/jev/` (or derived copies with a `derivedFrom`
   field), never live Jev calls.
-- Fixture names follow `<Name>.CR<n>.<edition>.json`. The normalizer reads CR from the name.
+- Fixture names follow `<Name>.CR<n>.<edition>.json`, with fractions spelled `CREighth`, `CRQuarter`
+  and `CRHalf`. The normalizer reads CR from the name.
 - Don't build anything PLAN.md marks out of scope without updating the plan first.
 - **Exception to the shared logger:** CLI scripts in `scripts/` print their report with `console`, not
   `lib/log.ts`. That output is the script's result for a person to read, not app logging. It must still
@@ -56,4 +60,3 @@ otherwise. Tests may silence `console` output, but never assert on it.
 ## External references
 
 - Jev client and wire types: `F:\Projects\AI\typesafe-assist\smart-assistant\prototype\`
-- Monster zod schemas: `F:\Projects\AI\DandDTemplateParserTypeScript\src\routes\monsters.ts`

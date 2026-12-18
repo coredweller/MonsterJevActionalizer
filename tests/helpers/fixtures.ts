@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = fileURLToPath(new URL("../../fixtures/", import.meta.url));
 const MONSTERS = join(ROOT, "monsters");
 const JEV = join(ROOT, "jev");
+const TEMPLATES = join(ROOT, "templates");
 
 export interface MonsterFixture {
   file: string;
@@ -39,6 +40,11 @@ export function loadMonsterFixture(name: string): MonsterFixture {
   const found = loadMonsterFixtures().find((f) => f.name === name);
   if (!found) throw new Error(`No monster fixture named ${name}`);
   return found;
+}
+
+/** A blank template in `fixtures/templates/`, e.g. "blankGeneralTemplate". */
+export function loadTemplate(name: "blankGeneralTemplate" | "blankLegendaryTemplate"): unknown {
+  return JSON.parse(readFileSync(join(TEMPLATES, `${name}.json`), "utf8")) as unknown;
 }
 
 /** A recorded (or derived) Jev fixture, e.g. "lone-melee" or "derived/retreat-high". */

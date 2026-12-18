@@ -73,23 +73,30 @@
     }
   },
   "MythicTrait": {
-    "Name": "",
-    "Description": ""
+    "Name": "Heart of the Mire (Recharges after a Long Rest)",
+    "Description": "If Kethra is reduced to 0 hit points, she doesn't die or fall unconscious. Instead, she gains 60 temporary hit points as the mud of the bog closes over her wounds."
   },
   "MythicActions": {
-    "Description": "",
-    "Options": {}
+    "Description": "If Kethra's Heart of the Mire trait is active, she can use the options below as legendary actions for as long as she has temporary hit points from Heart of the Mire.",
+    "Options": {
+      "Choking Fog": "Swamp fog fills a 20-foot-radius sphere centered on Kethra. The area is heavily obscured until the end of her next turn.",
+      "Drowning Coil (Costs 2 Actions)": "Kethra makes one Tail attack. If it hits, the target must succeed on a DC 15 Constitution saving throw or be unable to breathe until the start of Kethra's next turn."
+    }
   },
   "LairActions": {
     "Sucking Mud": "The ground in a 20-foot square that Kethra can see within 120 ft. of her turns to sucking mud until initiative count 20 on the next round. Each creature standing in that area must succeed on a DC 15 Strength saving throw or be restrained until the mud hardens.",
     "Rising Waters": "Murky water surges in a 10-foot-radius circle centered on a point Kethra can see within 120 ft. of her. Each creature in that area must succeed on a DC 15 Dexterity saving throw or take 10 (3d6) bludgeoning damage and be knocked prone.",
     "Will-o'-Wisps": "Ghostly lights flicker around one creature Kethra can see within 120 ft. of her. That creature must succeed on a DC 15 Wisdom saving throw or be frightened of Kethra until initiative count 20 on the next round."
   },
-  "RegionalEffects": [],
+  "RegionalEffects": [
+    "Within 1 mile of the lair, fog rises from the water each night and doesn't lift until noon.",
+    "Water within 1 mile of the lair is brackish and foul. A creature that drinks it must succeed on a DC 10 Constitution saving throw or be poisoned for 1 hour.",
+    "Paths within 3 miles of the lair shift overnight, so a creature following a route through the marsh has disadvantage on Wisdom (Survival) checks to keep to it."
+  ],
   "Equipment": {
     "Armor": "",
     "Weapons": "",
     "Other": ""
   },
-  "Notes": "Authored test monster. Kethra is the only fixture with lair actions: three effects (a restrain save, an area damage save that knocks prone, and a frighten save), alongside legendary actions and a recharge breath. She can't use the same lair action two rounds in a row."
+  "Notes": "Authored test monster. Kethra is the only fixture with lair actions: three effects (a restrain save, an area damage save that knocks prone, and a frighten save), alongside legendary actions and a recharge breath. She can't use the same lair action two rounds in a row. She is also the only fixture with a mythic trait, Mythic Actions (one of which makes a Tail attack) and regional effects. That text is original, written in the book's form; none of it is copied from Mythic Odysseys of Theros, which isn't SRD."
 }

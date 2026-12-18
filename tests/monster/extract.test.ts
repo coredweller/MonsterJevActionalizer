@@ -291,6 +291,32 @@ function draftWith(name: string, overrides: Record<string, unknown>): ReviewDraf
   return extractAbilities(parsed.data);
 }
 
+describe("2024 general monster: HalfDragon (SRD 5.2.1)", () => {
+  const d = draft("HalfDragon");
+
+  it("Multiattack is two Claw attacks, each a Melee Attack Roll +7, reach 10 ft., slashing plus fire", () => {
+    const claw = byName(d, "Claw");
+    expect(byName(d, "Multiattack").multiattack).toEqual([{ abilityId: claw.id, count: 2 }]);
+    expect(claw.attack).toEqual({ kind: "melee", bonus: 7, reach: 10 });
+    expect(claw.damage).toEqual([
+      { dice: "1d4 + 4", avg: 6, type: "slashing" },
+      { dice: "2d6", avg: 7, type: "fire" },
+    ]);
+  });
+
+  it("Dragon's Breath is a Dexterity DC 14, 30-foot cone, Recharge 5–6, 8d6 fire", () => {
+    const breath = byName(d, "Dragon's Breath");
+    expect(breath.save).toEqual({ ability: "Dexterity", dc: 14 });
+    expect(breath.area).toEqual({ shape: "cone", size: 30 });
+    expect(breath.uses).toEqual({ kind: "recharge", min: 5 });
+    expect(breath.damage).toEqual([{ dice: "8d6", avg: 28, type: "fire" }]);
+  });
+
+  it("Leap, from BonusActions, is a bonus action", () => {
+    expect(byName(d, "Leap")).toMatchObject({ category: "bonus", source: "BonusActions" });
+  });
+});
+
 describe("general and legendary monsters are read the same way", () => {
   const general = draftWith("TunnelWasp", {
     BonusActions: { Leap: "The wasp jumps up to 30 feet by spending 10 feet of movement." },

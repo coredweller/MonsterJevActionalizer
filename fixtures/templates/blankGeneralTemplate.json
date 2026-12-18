@@ -1,11 +1,13 @@
 {
   "CharacterName": "",
   "Level": 0,
+  "Size": "",
   "Race": "",
   "Class": "",
   "Alignment": "",
   "HP": "",
   "AC": 0,
+  "Initiative": "+0 (10)",
   "Speed": "",
   "AbilityScores": {
     "Strength": { "Score": 0, "Modifier": "+0" },
@@ -19,11 +21,21 @@
   },
   "Skills": {
   },
+  "DamageVulnerabilities": "",
+  "DamageResistances": "",
+  "DamageImmunities": "",
+  "ConditionImmunities": "",
   "Senses": "",
   "Languages": "",
+  "ChallengeRating": "",
+  "ProficiencyBonus": "",
   "SpecialTraits": {
   },
   "Actions": {
+  },
+  "BonusActions": {
+  },
+  "Reactions": {
   },
   "Equipment": {
     "Armor": "",

@@ -12,7 +12,7 @@ import {
   type NormalizeResult,
 } from "@/lib/monster/normalize";
 import { GeneralMonsterBodySchema, LegendaryMonsterBodySchema } from "@/lib/monster/schema";
-import { loadMonsterFixture, loadMonsterFixtures } from "../helpers/fixtures";
+import { loadMonsterFixture, loadMonsterFixtures, loadTemplate } from "../helpers/fixtures";
 
 type Body = Record<string, unknown>;
 const clone = <T>(x: T): T => structuredClone(x);
@@ -365,6 +365,17 @@ describe("normalize: invariants", () => {
     expect(r.changes).toEqual([]);
     expect(r.unknownKeys).toEqual([]);
     expectValid(r);
+  });
+
+  // The one rule: both templates hold every shared field, and only the legendary one adds the legendary fields.
+  it.each([
+    ["blankGeneralTemplate", "general"],
+    ["blankLegendaryTemplate", "legendary"],
+  ] as const)("the %s template has every field of its kind, so nothing is filled or flagged", (name, kind) => {
+    const r = normalize(loadTemplate(name));
+    expect(r.kind).toBe(kind);
+    expect(r.changes).toEqual([]);
+    expect(r.unknownKeys).toEqual([]);
   });
 
   const drifted = (() => {

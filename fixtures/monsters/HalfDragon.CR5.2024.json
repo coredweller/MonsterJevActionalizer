@@ -1,0 +1,73 @@
+{
+  "CharacterName": "Half-Dragon",
+  "Level": 5,
+  "Size": "Medium",
+  "Race": "Dragon",
+  "Class": "",
+  "Alignment": "Neutral",
+  "HP": "105 (14d8 + 42)",
+  "AC": 18,
+  "Initiative": "+5 (15)",
+  "Speed": "40 ft.",
+  "AbilityScores": {
+    "Strength": {
+      "Score": 19,
+      "Modifier": "+4"
+    },
+    "Dexterity": {
+      "Score": 14,
+      "Modifier": "+2"
+    },
+    "Constitution": {
+      "Score": 16,
+      "Modifier": "+3"
+    },
+    "Intelligence": {
+      "Score": 10,
+      "Modifier": "+0"
+    },
+    "Wisdom": {
+      "Score": 15,
+      "Modifier": "+2"
+    },
+    "Charisma": {
+      "Score": 14,
+      "Modifier": "+2"
+    }
+  },
+  "SavingThrows": {
+    "Dexterity": "+5",
+    "Wisdom": "+5"
+  },
+  "Skills": {
+    "Athletics": "+7",
+    "Perception": "+5",
+    "Stealth": "+5"
+  },
+  "DamageVulnerabilities": "",
+  "DamageResistances": "Fire",
+  "DamageImmunities": "",
+  "ConditionImmunities": "",
+  "Senses": "Blindsight 10 ft., Darkvision 60 ft., Passive Perception 15",
+  "Languages": "Common, Draconic",
+  "ChallengeRating": "5",
+  "ProficiencyBonus": "+3",
+  "SpecialTraits": {
+    "Draconic Origin": "The half-dragon is related to a type of dragon associated with one of the following damage types (GM's choice): Acid, Cold, Fire, Lightning, or Poison. This choice determines certain details of the half-dragon's stat block."
+  },
+  "Actions": {
+    "Multiattack": "The half-dragon makes two Claw attacks.",
+    "Claw": "Melee Attack Roll: +7, reach 10 ft. Hit: 6 (1d4 + 4) Slashing damage plus 7 (2d6) Fire damage.",
+    "Dragon's Breath (Recharge 5–6)": "Dexterity Saving Throw: DC 14, each creature in a 30-foot Cone. Failure: 28 (8d6) Fire damage. Success: Half damage."
+  },
+  "BonusActions": {
+    "Leap": "The half-dragon jumps up to 30 feet by spending 10 feet of movement."
+  },
+  "Reactions": {},
+  "Equipment": {
+    "Armor": "",
+    "Weapons": "",
+    "Other": ""
+  },
+  "Notes": "SRD 5.2.1 (2024) Half-Dragon, the first 2024 general fixture. Draconic Origin is the GM's choice of Acid, Cold, Fire, Lightning or Poison; this fixture picks Fire, so the Resistances line, Claw and Dragon's Breath say Fire where the book says \"the type chosen for the Draconic Origin trait\". Saving Throws lists only the proficient saves (Dex and Wis) from the book's ability table. This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode."
+}

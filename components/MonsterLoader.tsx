@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ChangeEvent } from "react";
-import { normalize, withCr, type NormalizeResult } from "@/lib/monster/normalize";
+import { canonicalCr, normalize, withCr, type NormalizeResult } from "@/lib/monster/normalize";
 import { Button, Panel, fileInputClass, inputClass, labelClass } from "./ui";
 
 /** Paste or upload a statblock; runs the normalizer and asks for CR when it can't find one. */
@@ -34,24 +34,32 @@ export function MonsterLoader({ onLoaded, onCancel }: { onLoaded: (result: Norma
     else onLoaded(result);
   }
 
+  // The same CRs an upload accepts: whole numbers, 1/8, 1/4, 1/2, and their decimals.
+  const enteredCr = canonicalCr(cr);
+
   function submitCr() {
-    if (!pendingCr || !/^\d+(\/\d+)?$/.test(cr.trim())) return;
-    onLoaded(withCr(pendingCr, cr.trim()));
+    if (!pendingCr || enteredCr === undefined) return;
+    onLoaded(withCr(pendingCr, enteredCr));
   }
 
   if (pendingCr) {
     return (
       <Panel title="Challenge rating needed">
         <p className="mb-3 text-sm">
-          This monster has legendary content but no challenge rating, and the filename doesn&apos;t include one
-          (<code>Name.CR&lt;n&gt;.2014.json</code>). Enter its CR to derive the proficiency bonus.
+          This monster has no challenge rating, and the filename doesn&apos;t give one (<code>Name.CR&lt;n&gt;.2014.json</code>). Enter its CR
+          to derive the proficiency bonus.
         </p>
+        {pendingCr.crProblem && (
+          <p role="alert" className="mb-3 rounded bg-amber-50 p-2 text-sm text-amber-900">
+            {pendingCr.crProblem}
+          </p>
+        )}
         <div className="flex flex-wrap items-end gap-2">
           <label className={labelClass}>
             Challenge rating
             <input className={`${inputClass} w-28`} value={cr} onChange={(e) => setCr(e.target.value)} placeholder="e.g. 5 or 1/2" autoFocus />
           </label>
-          <Button variant="primary" onClick={submitCr} disabled={!/^\d+(\/\d+)?$/.test(cr.trim())}>
+          <Button variant="primary" onClick={submitCr} disabled={enteredCr === undefined}>
             Continue
           </Button>
           <Button onClick={() => setPendingCr(null)}>Back</Button>

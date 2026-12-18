@@ -48,7 +48,6 @@ export function MonsterStatblock({
   );
 
   const body = monster.body;
-  const legendary = monster.kind === "legendary" ? monster.body : undefined;
   const equipment = Object.entries(body.Equipment)
     .flatMap(([slot, item]) => (typeof item === "string" && item.trim() !== "" ? [`${slot}: ${item}`] : []))
     .join("; ");
@@ -58,11 +57,15 @@ export function MonsterStatblock({
       <div className="statblock-bar" />
       <div className="px-4 py-3 @lg:px-6">
         <h3 className="statblock-name text-3xl leading-tight font-bold">{name}</h3>
-        <p className="italic">{[body.Race, body.Alignment.toLowerCase()].filter((part) => part.trim() !== "").join(", ")}</p>
+        <p className="italic">
+          {[[body.Size, body.Race].filter(nonBlank).join(" "), body.Alignment.toLowerCase()].filter(nonBlank).join(", ")}
+        </p>
         <div className="statblock-rule" />
 
         <div className="space-y-0.5 text-[#7a200d]">
-          <Prop label="Armor Class">{body.AC}</Prop>
+          <p>
+            <span className="font-bold">Armor Class</span> {body.AC} <span className="font-bold">Initiative</span> {body.Initiative}
+          </p>
           <div className="flex flex-wrap items-center gap-x-2">
             {hitPoints}
             <span>{body.HP.replace(/^\s*\d+\s*/, "")}</span>
@@ -91,18 +94,22 @@ export function MonsterStatblock({
         <div className="space-y-0.5 text-[#7a200d]">
           {Object.keys(body.SavingThrows).length > 0 && <Prop label="Saving Throws">{joinBonuses(body.SavingThrows, true)}</Prop>}
           {Object.keys(body.Skills).length > 0 && <Prop label="Skills">{joinBonuses(body.Skills, false)}</Prop>}
-          {legendary?.DamageResistances && <Prop label="Damage Resistances">{legendary.DamageResistances}</Prop>}
-          {legendary?.DamageImmunities && <Prop label="Damage Immunities">{legendary.DamageImmunities}</Prop>}
-          {legendary?.ConditionImmunities && <Prop label="Condition Immunities">{legendary.ConditionImmunities}</Prop>}
+          {nonBlank(body.DamageVulnerabilities) && <Prop label="Damage Vulnerabilities">{body.DamageVulnerabilities}</Prop>}
+          {nonBlank(body.DamageResistances) && <Prop label="Damage Resistances">{body.DamageResistances}</Prop>}
+          {nonBlank(body.DamageImmunities) && <Prop label="Damage Immunities">{body.DamageImmunities}</Prop>}
+          {nonBlank(body.ConditionImmunities) && <Prop label="Condition Immunities">{body.ConditionImmunities}</Prop>}
           {body.Senses && <Prop label="Senses">{body.Senses}</Prop>}
           {body.Languages && <Prop label="Languages">{body.Languages}</Prop>}
-          {legendary && (
+          {/* The book prints Challenge; Level is shown only for a monster with no CR. */}
+          {nonBlank(body.ChallengeRating) ? (
             <Prop label="Challenge">
-              {legendary.ChallengeRating} (Proficiency Bonus {legendary.ProficiencyBonus})
+              {body.ChallengeRating}
+              {nonBlank(body.ProficiencyBonus) && ` (Proficiency Bonus ${body.ProficiencyBonus})`}
             </Prop>
+          ) : (
+            <Prop label="Level">{body.Level}</Prop>
           )}
           {body.Class && <Prop label="Class">{body.Class}</Prop>}
-          <Prop label="Level">{body.Level}</Prop>
           {equipment && <Prop label="Equipment">{equipment}</Prop>}
           {body.Notes && <Prop label="Notes">{body.Notes}</Prop>}
         </div>
@@ -112,7 +119,18 @@ export function MonsterStatblock({
           <section key={section.title} className="space-y-2.5">
             {section.title !== "Traits" && <h4 className="statblock-heading mt-4 border-b border-[#922610] text-2xl">{section.title}</h4>}
             {section.intro && <p>{section.intro}</p>}
-            {section.entries.map(entry)}
+            {section.title === "Regional Effects" ? (
+              // The book prints regional effects as unnamed bullets.
+              <ul className="ml-5 list-disc space-y-2.5">
+                {section.entries.map((e) => (
+                  <li key={e.text} className="whitespace-pre-line">
+                    {e.text}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              section.entries.map(entry)
+            )}
             {sectionExtra?.(section.title)}
           </section>
         ))}
@@ -148,6 +166,8 @@ const ABILITY_ABBR: Record<AbilityName, string> = {
   Wisdom: "WIS",
   Charisma: "CHA",
 };
+
+const nonBlank = (text: string) => text.trim() !== "";
 
 const signed = (n: number) => (n >= 0 ? `+${n}` : String(n));
 
